@@ -7,12 +7,20 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+
+#ifdef __cplusplus
+#include <atomic>
+#define ATOMIC_INT std::atomic<int>
+extern "C" {
+#else
 #include <stdatomic.h>
+#define ATOMIC_INT atomic_int
+#endif
 
 // --- Memory Management (ARC) ---
 
 typedef struct {
-    atomic_int ref_count;
+    ATOMIC_INT ref_count;
     void (*deallocator)(void*);
 } IbexHeader;
 
@@ -40,6 +48,16 @@ typedef void* (*IbexFFIFunc)(int argc, void** args);
 void ibex_ffi_init();
 void* ibex_ffi_call(const char* module, const char* function, int argc, void** args);
 
+// JVM Bridge
+void ibex_jvm_init();
+void* ibex_jvm_call(const char* class_name, const char* method_name, int argc, void** args);
+
+// Python Bridge
+void* ibex_python_call(const char* module_name, const char* func_name, int argc, void** args);
+
+// CPP Bridge
+void* ibex_cpp_call(const char* name, int argc, void** args);
+
 // --- Algebraic Effects (Fiber-based concept) ---
 
 typedef void* (*IbexHandlerFunc)(void* arg);
@@ -51,5 +69,9 @@ void* ibex_perform(const char* op, void* arg);
 // --- Built-ins ---
 
 void ibex_print_str(IbexString* s);
+
+#ifdef __cplusplus
+}
+#endif
 
 #endif

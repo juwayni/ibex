@@ -8,6 +8,7 @@ from ibex.diagnostics import DiagnosticsEngine
 from ibex.semantics import SemanticAnalyzer
 from ibex.ir_gen import IRGenerator
 from ibex.codegen import CBackend
+from ibex.cpp_codegen import CPPBackend
 
 def main():
     parser = argparse.ArgumentParser(description="Ibex Compiler (ibxc)")
@@ -61,33 +62,45 @@ def compile_and_build(args):
     ir_program = ir_gen.generate(ast)
 
     # 5. Codegen
-    backend = CBackend(ir_program)
+    target = getattr(args, 'target', 'native')
+    if target == "cpp":
+        backend = CPPBackend(ir_program)
+        ext = "cpp"
+    else:
+        backend = CBackend(ir_program)
+        ext = "c"
+
     c_code = backend.generate()
 
-    c_file = "temp_ibex.c"
+    c_file = f"temp_ibex.{ext}"
     with open(c_file, "w") as f:
         f.write(c_code)
 
-    # 6. Native Compilation (if target is native)
+    # 6. Native Compilation (if target is native or cpp)
     target = getattr(args, 'target', 'native')
-    if target == "native" or args.command == "run":
+    if target in ["native", "cpp"] or args.command == "run":
         output_name = getattr(args, 'output', './temp_ibex_bin')
 
-        # Link against runtime
-        # Assume runtime.c is in src/runtime/ relative to this script or bundled
-        runtime_c = os.path.join(os.path.dirname(__file__), "runtime", "runtime.c")
+        runtime_dir = os.path.join(os.path.dirname(__file__), "runtime")
+        if not os.path.exists(runtime_dir):
+            runtime_dir = "src/runtime"
 
-        # Check if runtime.c exists where expected (during dev)
-        if not os.path.exists(runtime_c):
-             # Try other common path
-             runtime_c = "src/runtime/runtime.c"
+        # For polyglot linking, g++ is safer as it handles stdlib
+        compiler = "g++"
 
-        cmd = ["gcc", "-O3", "-I.", "-Isrc", c_file, runtime_c, "-o", output_name, "-lpthread"]
-        # Add Python if needed (based on imports, but here always for simplicity of the driver)
-        # cmd += ["$(python3-config --cflags --ldflags)"] # Doesn't work in list, need shell expansion
+        # Collect runtime files
+        runtime_files = [os.path.join(runtime_dir, f) for f in os.listdir(runtime_dir) if f.endswith(".c") or f.endswith(".cpp")]
+        runtime_files_str = " ".join(runtime_files)
+
+        # Include paths and libraries
+        python_flags = subprocess.getoutput("python3-config --includes --libs --embed").replace("\n", " ")
+        jni_inc = "-I/usr/lib/jvm/java-21-openjdk-amd64/include -I/usr/lib/jvm/java-21-openjdk-amd64/include/linux"
+        jvm_lib = "-L/usr/lib/jvm/java-21-openjdk-amd64/lib/server -ljvm -Wl,-rpath,/usr/lib/jvm/java-21-openjdk-amd64/lib/server"
+
+        cmd = f"{compiler} -O3 -fPIC -I. -Isrc {jni_inc} {c_file} {runtime_files_str} -o {output_name} {python_flags} {jvm_lib} -lpthread -ldl"
 
         try:
-            subprocess.run(f"gcc -O3 -I. -Isrc {c_file} {runtime_c} -o {output_name} -lpthread", shell=True, check=True)
+            subprocess.run(cmd, shell=True, check=True)
             if args.command == "run":
                 subprocess.run([output_name])
                 os.remove(output_name)

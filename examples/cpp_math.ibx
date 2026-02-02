@@ -1,0 +1,11 @@
+// examples/cpp_math.ibx
+use cpp.std.cout as cout
+use cpp.math as cpp_math
+
+fun main() = {
+  print("C++ Interop Demo")
+
+  // Calling a C++ function via the bridge
+  let root = cpp_math.sqrt(144)
+  print("Calculated sqrt(144) via C++")
+}

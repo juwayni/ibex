@@ -1,32 +1,23 @@
 # Ibex Language Specification
 
-## Keywords (24 Core + Helpers)
+## Core Principles
+Ibex is a Universal Host Language (UHL) for multi-ecosystem orchestration.
+
+## Keywords (24 Core)
 `let`, `var`, `fun`, `type`, `use`, `mod`, `if`, `else`, `match`, `loop`, `return`, `own`, `borrow`, `share`, `foreign`, `effect`, `do`, `handle`, `try`, `panic`, `target`, `inline`, `extern`, `unsafe`.
-Helpers: `in`, `not`, `and`, `or`.
 
-## Types
-- **Primitives**: `i8`, `i16`, `i32`, `i64`, `u8`, `u16`, `u32`, `u64`, `f32`, `f64`, `bool`, `char`, `str`, `bytes`.
-- **Special**: `never`, `any`, `nil`.
-- **Algebraic Data Types**:
-  ```ibex
-  type Result<T, E> = | Ok(T) | Err(E)
-  type Point = { x: f64, y: f64 }
-  ```
+## Ecosystem Identifiers
+- `python.*`: Calls Python runtime.
+- `jvm.*`: Calls JVM via JNI bridge.
+- `cpp.*`: Calls C++ via name-mangled ABI handler.
+- `c.*`: Calls C via standard ABI.
 
-## Syntax
-- **Functions**: `fun name(params) -> Type = body`
-- **Blocks**: Uses `{` and `}`.
-- **Loops**: Unified `loop` construct.
-  - `loop i in 0..10 { ... }`
-  - `loop { ... }`
-- **FFI**: `use lang.module as alias`.
-
-## Memory Model
-- **Native**: Value semantics by default, ARC for large/shared types.
-- **Reference Counted**: `share` keyword.
-- **Foreign-Managed**: `foreign` keyword.
-- **Ownership**: `own` and `borrow`.
+## Memory Domains
+1. **Native**: Value semantics, ARC for large objects.
+2. **JVM**: Garbage collected; Ibex holds `GlobalRef` for foreign objects.
+3. **C++**: Destructor-based; Ibex respects RAII when `own` is used.
+4. **Python**: Reference counted; Ibex handles `PyObject` inc/dec.
 
 ## Concurrency
-- **Algebraic Effects**: `effect`, `do`, `handle`.
-- **Parallelism**: `do parallel { ... }`.
+- Algebraic effects for unified async/sync orchestration.
+- `do parallel` for multi-threaded/multi-runtime execution.

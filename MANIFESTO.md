@@ -1,19 +1,20 @@
-# Ibex Manifesto: Orchestrate Everything, Replace Nothing
+# Ibex Manifesto: The Universal Host Language
 
-## The Problem Space
-Modern software requires combining multiple ecosystems (Python for ML, C++ for performance, Rust for safety, etc.). Currently, this requires manual FFI, complex build systems, and painful memory negotiations.
+## The Vision
+Ibex is the glue for the modern polyglot stack. It doesn't replace the engines (C++, JVM, Python); it orchestrates them.
 
-## The Ibex Solution
-Ibex is a **Universal Host Language (UHL)** that:
-1. Imports foreign libraries as if they were native.
-2. Compiles to multiple targets without changing syntax.
-3. Makes ownership explicit only where it matters.
-4. Provides a single mental model for all operations.
-5. Degrades gracefully when static guarantees fail.
+## Universal Interoperability
+Ibex allows you to use libraries from:
+- **C++**: High-performance engines and legacy codebases.
+- **JVM (Java/Kotlin/Scala)**: Enterprise systems and big data pipelines.
+- **Python**: ML, AI, and data science ecosystems.
+- **C**: Portable baseline and system APIs.
+- **Rust**: Memory-safe performance components.
 
-## Core Values
-1. **Leverage**: Maximize accomplishment per line.
-2. **Clarity**: Code should read like intent.
-3. **Reach**: Work with everything, everywhere.
-4. **Practicality**: Runtime checks beat compile-time gymnastics.
-5. **Simplicity**: The whole language fits in your head.
+## Non-Goals
+- **No JS/TS Replacement**: Ibex focuses on backend, system, and data orchestration. Web frontend is explicitly out of scope for the core language to maintain focus on high-performance FFI and systems integration.
+
+## Philosophy
+1. **Productivity Beats Purity**: Get Python, C++, and Java working together in minutes, not weeks.
+2. **Orchestration > Replacement**: Don't rewrite it in Ibex; call it from Ibex.
+3. **Zero-Binding FFI**: The compiler and runtime handle the ABI complexity.

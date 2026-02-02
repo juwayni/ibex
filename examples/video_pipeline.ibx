@@ -3,7 +3,7 @@
 use python.cv2 as cv
 use rust.image as img
 use c.ffmpeg as ffmpeg
-use js.canvas as canvas
+use cpp.render_engine as render
 
 type Frame = {
   data: bytes

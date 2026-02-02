@@ -4,7 +4,7 @@ use python.numpy as np
 use python.sklearn.ensemble as sklearn
 use rust.polars as pl
 use c.opencv as cv
-use js.chart as chart
+use jvm.org.knowm.xchart as chart
 
 // Load and preprocess data
 fun load_data(path: str) -> any = {

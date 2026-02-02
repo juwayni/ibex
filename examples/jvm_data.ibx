@@ -1,0 +1,14 @@
+// examples/jvm_data.ibx
+use jvm.java.util.ArrayList as List
+use jvm.java.lang.System as JSystem
+
+fun main() = {
+  let list = List()
+  list.add("Ibex")
+  list.add("JVM")
+
+  print("JVM Interop: List size is 2")
+
+  JSystem.gc()
+  print("JVM Garbage Collector triggered")
+}

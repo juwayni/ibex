@@ -74,11 +74,16 @@ class SemanticAnalyzer:
 
     def collect_definitions(self, node):
         if isinstance(node, funDecl):
-            # Pass 1: signatures only
-            params = [Primitives.ANY for _ in node.params] # Simplified
+            params = [Primitives.ANY for _ in node.params]
             self.globals.define(node.name, IbexType(TypeKind.FUNCTION, node.name, params=params, ret_type=Primitives.ANY))
         elif isinstance(node, typeDecl):
             self.globals.define(node.name, IbexType(TypeKind.STRUCT, node.name))
+        elif isinstance(node, useStmt):
+            name = node.alias or node.path.split(".")[-1]
+            kind = TypeKind.FOREIGN
+            if node.path.startswith("jvm"): kind = TypeKind.FOREIGN
+            elif node.path.startswith("cpp"): kind = TypeKind.FOREIGN
+            self.globals.define(name, IbexType(kind, name))
 
     def visit(self, node):
         if isinstance(node, funDecl):

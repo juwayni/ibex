@@ -7,6 +7,7 @@ class IRGenerator:
         self.current_func = None
         self.reg_count = 0
         self.label_count = 0
+        self.aliases = {}
 
     def next_reg(self):
         self.reg_count += 1
@@ -18,6 +19,9 @@ class IRGenerator:
 
     def generate(self, ast_program):
         for stmt in ast_program.statements:
+            if isinstance(stmt, useStmt):
+                name = stmt.alias or stmt.path.split(".")[-1]
+                self.aliases[name] = stmt.path
             self.visit(stmt)
         return self.program
 
@@ -103,6 +107,9 @@ class IRGenerator:
             return self.emit(IROp.CONST, result=reg, args=[node.value])
 
         elif isinstance(node, identifier):
+            if node.name in self.aliases:
+                 reg = self.next_reg()
+                 return self.emit(IROp.CONST, result=reg, args=[self.aliases[node.name]])
             reg = self.next_reg()
             return self.emit(IROp.LOAD, result=reg, args=[node.name])
 
@@ -124,6 +131,15 @@ class IRGenerator:
                  return self.emit(op, result=reg, args=[left, right])
 
         elif isinstance(node, callExpr):
+            if isinstance(node.callee, identifier) and node.callee.name in self.aliases:
+                path = self.aliases[node.callee.name]
+                parts = path.split(".")
+                reg = self.next_reg()
+                args = [self.evaluate(a) for a in node.args]
+                if parts[0] == "jvm":
+                     return self.emit(IROp.FFICALL, result=reg, args=["jvm", ".".join(parts[1:]), "init"] + args)
+                return self.emit(IROp.FFICALL, result=reg, args=[parts[0], ".".join(parts[1:])] + args)
+
             if isinstance(node.callee, identifier) and node.callee.name == "print":
                 args = [self.evaluate(a) for a in node.args]
                 reg = self.next_reg()
