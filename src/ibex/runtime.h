@@ -30,4 +30,34 @@ static inline IbexForeignModule ibex_load_python(const char* name) {
     return NULL;
 }
 
+// Algebraic Effects Support (Minimal)
+typedef void* (*IbexHandlerFunc)(void* arg);
+typedef struct {
+    const char* op_name;
+    IbexHandlerFunc handler;
+} IbexHandler;
+
+static IbexHandler ibex_handler_stack[100];
+static int ibex_handler_top = -1;
+
+static inline void ibex_push_handler(const char* op, IbexHandlerFunc h) {
+    ibex_handler_top++;
+    ibex_handler_stack[ibex_handler_top].op_name = op;
+    ibex_handler_stack[ibex_handler_top].handler = h;
+}
+
+static inline void ibex_pop_handler() {
+    ibex_handler_top--;
+}
+
+static inline void* ibex_perform(const char* op, void* arg) {
+    for (int i = ibex_handler_top; i >= 0; i--) {
+        if (strcmp(ibex_handler_stack[i].op_name, op) == 0) {
+            return ibex_handler_stack[i].handler(arg);
+        }
+    }
+    fprintf(stderr, "Unhandled effect: %s\n", op);
+    exit(1);
+}
+
 #endif

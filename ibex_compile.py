@@ -2,6 +2,7 @@ import sys
 import argparse
 from ibex.lexer import Lexer
 from ibex.parser import Parser
+from ibex.semantics import SemanticAnalyzer
 from ibex.codegen import CBackend
 
 def main():
@@ -19,6 +20,9 @@ def main():
 
         parser_ibx = Parser(tokens)
         ast = parser_ibx.parse()
+
+        analyzer = SemanticAnalyzer()
+        analyzer.analyze(ast)
 
         backend = CBackend(ast)
         c_code = backend.generate()

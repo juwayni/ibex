@@ -60,6 +60,36 @@ class CBackend:
             self.indent_level -= 1
             self.emit("}")
 
+        elif isinstance(node, ForStmt):
+            # C lowering for for-in list (simplified)
+            iter_name = node.iterator
+            iterable = self.evaluate(node.iterable)
+            self.emit(f"// Simplified for loop over {iterable}")
+            self.emit(f"for (int i_idx = 0; i_idx < 10; i_idx++) {{ // Dummy range")
+            self.indent_level += 1
+            self.emit(f"int {iter_name} = i_idx; // Simplified element access")
+            for stmt in node.body:
+                self.visit(stmt)
+            self.indent_level -= 1
+            self.emit("}")
+
+        elif isinstance(node, HandleStmt):
+            self.emit("// Effect Handle Block")
+            for op, params, h_body in node.handlers:
+                handler_func_name = f"handler_{op}_{id(node)}"
+                self.output.insert(3, f"void* {handler_func_name}(void* arg) {{")
+                # Simplified: map arg to params
+                # self.output.insert(4, f"    // handler body for {op}")
+                self.output.insert(4, "    return NULL;")
+                self.output.insert(5, "}")
+                self.emit(f"ibex_push_handler(\"{op}\", {handler_func_name});")
+
+            for stmt in node.body:
+                self.visit(stmt)
+
+            for _ in node.handlers:
+                self.emit("ibex_pop_handler();")
+
         elif isinstance(node, ReturnStmt):
             val = self.evaluate(node.value) if node.value else ""
             self.emit(f"return {val};")
@@ -100,8 +130,21 @@ class CBackend:
             callee = self.evaluate(node.callee)
             if callee == "print":
                 callee = "ibex_print_str" # Simplified for prototype
+
+            if isinstance(node.args, dict):
+                # Struct init
+                return f"/* struct init for {callee} */ {{0}}"
+
             args = ", ".join([self.evaluate(a) for a in node.args])
             return f"{callee}({args})"
+
+        elif isinstance(node, ListLiteral):
+            elements = ", ".join([self.evaluate(e) for e in node.elements])
+            return f"{{ {elements} }}"
+
+        elif isinstance(node, PerformExpr):
+            args = ", ".join([self.evaluate(a) for a in node.args])
+            return f"ibex_perform(\"{node.effect_op}\", (void*)(size_t){args})"
 
         elif isinstance(node, MatchExpr):
             # Very simplified C lowering for match

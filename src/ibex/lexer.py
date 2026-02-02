@@ -46,6 +46,8 @@ class TokenType(enum.Enum):
     RPAREN = ")"
     LBRACE = "{"
     RBRACE = "}"
+    LBRACKET = "["
+    RBRACKET = "]"
     COMMA = ","
     DOT = "."
     COLON = ":"
@@ -100,6 +102,8 @@ class Lexer:
         elif c == ')': self.add_token(TokenType.RPAREN)
         elif c == '{': self.add_token(TokenType.LBRACE)
         elif c == '}': self.add_token(TokenType.RBRACE)
+        elif c == '[': self.add_token(TokenType.LBRACKET)
+        elif c == ']': self.add_token(TokenType.RBRACKET)
         elif c == ',': self.add_token(TokenType.COMMA)
         elif c == '.': self.add_token(TokenType.DOT)
         elif c == ':': self.add_token(TokenType.COLON)
@@ -123,6 +127,9 @@ class Lexer:
             else: self.add_token(TokenType.GT)
         elif c in (' ', '\r', '\t'):
             pass
+        elif c == '#':
+            while self.peek() != '\n' and not self.is_at_end():
+                self.advance()
         elif c == '\n':
             self.line += 1
             self.column = 1
@@ -194,4 +201,4 @@ class Lexer:
         type = KEYWORDS.get(text, TokenType.IDENTIFIER)
         self.add_token(type)
 
-KEYWORDS = {t.value: t for t in TokenType if t.name not in ["IDENTIFIER", "NUMBER", "STRING", "EOF", "LPAREN", "RPAREN", "LBRACE", "RBRACE", "COMMA", "DOT", "COLON", "ARROW", "PLUS", "MINUS", "STAR", "SLASH", "EQ", "EQEQ", "NEQ", "LT", "LTE", "GT", "GTE", "PIPE"]}
+KEYWORDS = {t.value: t for t in TokenType if t.name not in ["IDENTIFIER", "NUMBER", "STRING", "EOF", "LPAREN", "RPAREN", "LBRACE", "RBRACE", "LBRACKET", "RBRACKET", "COMMA", "DOT", "COLON", "ARROW", "PLUS", "MINUS", "STAR", "SLASH", "EQ", "EQEQ", "NEQ", "LT", "LTE", "GT", "GTE", "PIPE"]}

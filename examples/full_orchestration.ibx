@@ -1,0 +1,31 @@
+use foreign python.numpy as np
+use foreign c.math as cmath
+
+type Point {
+    x: int,
+    y: int
+} end
+
+effect Logger
+    fn log(msg: string) -> none
+end
+
+fn calculate_distance(p1: Point, p2: Point) -> float
+    perform Logger.log("Calculating distance")
+    let dx = p1.x - p2.x
+    let dy = p1.y - p2.y
+    return cmath.sqrt(dx * dx + dy * dy)
+end
+
+fn main()
+    let p1 = Point{x: 0, y: 0}
+    let p2 = Point{x: 3, y: 4}
+
+    handle
+        let dist = calculate_distance(p1, p2)
+        print("Distance is: ")
+        # print(dist) # Simplified printing for now
+    match
+        log(m) -> print(m)
+    end
+end

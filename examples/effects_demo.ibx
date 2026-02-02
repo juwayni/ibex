@@ -1,0 +1,18 @@
+effect Async
+    fn await(promise_id: int) -> string
+end
+
+fn fetch_data() -> string
+    print("Requesting data...")
+    let data = perform Async.await(123)
+    return data
+end
+
+fn main()
+    handle
+        let result = fetch_data()
+        print("Got result: " + result)
+    match
+        await(id) -> return "Simulated Data"
+    end
+end
