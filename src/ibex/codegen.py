@@ -6,7 +6,13 @@ class CBackend:
         self.output = []
 
     def generate(self):
-        self.output.append('#include "ibex/runtime.h"')
+        self.output.append('#include "runtime/runtime.h"')
+        self.output.append("")
+
+        # Declarations
+        for func in self.ir.functions:
+            params = ", ".join([f"void* {p[0]}" for p in func.params])
+            self.output.append(f"void* {func.name}({params});")
         self.output.append("")
 
         for func in self.ir.functions:
@@ -15,51 +21,70 @@ class CBackend:
         return "\n".join(self.output)
 
     def generate_function(self, func):
-        params = ", ".join([f"void* {p[0]}" for p in func.params]) # Simplified: all void* in runtime
+        params = ", ".join([f"void* {p[0]}" for p in func.params])
         self.output.append(f"void* {func.name}({params}) {{")
 
-        for instr in func.instructions:
-            self.generate_instruction(instr)
+        for block_label, instrs in func.blocks.items():
+            if block_label != "entry":
+                self.output.append(f"{block_label}:")
+            for instr in instrs:
+                self.generate_instruction(instr)
 
         self.output.append("}")
         self.output.append("")
 
     def generate_instruction(self, instr):
-        if isinstance(instr, IRConstant):
-            val = instr.value
-            if isinstance(val, str): val = f'"{val}"'
-            elif val is None: val = "NULL"
-            self.output.append(f"    void* {instr.result} = (void*){val};")
+        if instr.op == IROp.CONST:
+            val = instr.args[0]
+            if isinstance(val, str):
+                self.output.append(f"    void* {instr.result} = ibex_string_create(\"{val}\");")
+            elif val is None:
+                self.output.append(f"    void* {instr.result} = NULL;")
+            elif isinstance(val, bool):
+                self.output.append(f"    void* {instr.result} = (void*)(uintptr_t){'true' if val else 'false'};")
+            else:
+                self.output.append(f"    void* {instr.result} = (void*)(uintptr_t){val};")
 
-        elif isinstance(instr, IRBinary):
-            op = instr.op
-            if op == "=": op = "==" # Simplified: treat assignment as equality in IR -> C lowering if it appears as binary
-            self.output.append(f"    void* {instr.result} = (void*)((size_t){instr.left} {op} (size_t){instr.right});")
+        elif instr.op == IROp.LOAD:
+            self.output.append(f"    void* {instr.result} = {instr.args[0]};")
 
-        elif isinstance(instr, IRCall):
-            args = ", ".join(instr.args)
-            callee = instr.callee
-            # Handle identifiers if callee is a register
-            self.output.append(f"    void* {instr.result} = {callee}({args});")
+        elif instr.op == IROp.STORE:
+            self.output.append(f"    void* {instr.args[0]} = {instr.args[1]};")
 
-        elif isinstance(instr, IRFFICall):
-            args_list = ", ".join(instr.args)
-            self.output.append(f"    void* {instr.result} = ibex_ffi_call(\"{instr.module}\", \"{instr.func}\", {len(instr.args)}, (void*[]){{{args_list}}});")
+        elif instr.op == IROp.ADD:
+            self.output.append(f"    void* {instr.result} = (void*)((uintptr_t){instr.args[0]} + (uintptr_t){instr.args[1]});")
 
-        elif isinstance(instr, IRLoad):
-            self.output.append(f"    void* {instr.result} = {instr.name};")
+        elif instr.op == IROp.EQ:
+            self.output.append(f"    void* {instr.result} = (void*)(uintptr_t)((uintptr_t){instr.args[0]} == (uintptr_t){instr.args[1]});")
 
-        elif isinstance(instr, IRStore):
-            self.output.append(f"    void* {instr.name} = {instr.value};")
+        elif instr.op == IROp.CALL:
+            callee = instr.args[0]
+            args = ", ".join(map(str, instr.args[1:]))
+            if callee == "ibex_print_str":
+                 self.output.append(f"    ibex_print_str((IbexString*){instr.args[1]});")
+                 self.output.append(f"    void* {instr.result} = NULL;")
+            elif callee == "ibex_string_concat":
+                 self.output.append(f"    void* {instr.result} = ibex_string_concat((IbexString*){instr.args[1]}, (IbexString*){instr.args[2]});")
+            else:
+                 # Cast to function pointer if it's a register
+                 if isinstance(callee, str) and callee.startswith("v"):
+                      self.output.append(f"    void* {instr.result} = ((void*(*)(void*)){callee})({args});")
+                 else:
+                      self.output.append(f"    void* {instr.result} = {callee}({args});")
 
-        elif isinstance(instr, IRReturn):
-            self.output.append(f"    return {instr.value if instr.value else 'NULL'};")
+        elif instr.op == IROp.FFICALL:
+            module = instr.args[0]
+            func = instr.args[1]
+            args_list = ", ".join(map(str, instr.args[2:]))
+            self.output.append(f"    void* {instr.result} = ibex_ffi_call(\"{module}\", \"{func}\", {len(instr.args)-2}, (void*[]){{{args_list}}});")
 
-        elif isinstance(instr, IRLabel):
-            self.output.append(f"{instr.name}:")
+        elif instr.op == IROp.RET:
+            val = instr.args[0]
+            if val is None: val = "NULL"
+            self.output.append(f"    return {val};")
 
-        elif isinstance(instr, IRJump):
-            self.output.append(f"    goto {instr.target};")
+        elif instr.op == IROp.BR:
+            self.output.append(f"    if ({instr.args[0]}) goto {instr.args[1]}; else goto {instr.args[2]};")
 
-        elif isinstance(instr, IRBranch):
-            self.output.append(f"    if ({instr.cond}) goto {instr.then_target}; else goto {instr.else_target};")
+        elif instr.op == IROp.JMP:
+            self.output.append(f"    goto {instr.args[0]};")

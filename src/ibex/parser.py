@@ -1,15 +1,20 @@
-from .lexer import TokenType
+from .tokens import TokenType
 from .ast import *
 
 class Parser:
-    def __init__(self, tokens):
+    def __init__(self, tokens, diagnostics):
         self.tokens = tokens
+        self.diagnostics = diagnostics
         self.current = 0
 
     def parse(self):
         statements = []
         while not self.is_at_end():
-            statements.append(self.declaration())
+            try:
+                decl = self.declaration()
+                if decl: statements.append(decl)
+            except Exception as e:
+                self.synchronize()
         return Program(statements)
 
     def declaration(self):
@@ -19,7 +24,22 @@ class Parser:
         if self.match(TokenType.USE): return self.use_declaration()
         if self.match(TokenType.MOD): return self.mod_declaration()
         if self.match(TokenType.EFFECT): return self.effect_declaration()
+        if self.match(TokenType.TARGET): return self.target_declaration()
         return self.statement()
+
+    def target_declaration(self):
+        targets = []
+        while True:
+            targets.append(self.consume(TokenType.IDENTIFIER, "Expect target name.").value)
+            if not self.match(TokenType.PIPE): break
+
+        # Optional block
+        body = None
+        if self.match(TokenType.LBRACE):
+            body = self.block()
+
+        # Conceptually Ibex would switch backend here
+        return None # For prototype, target hints are ignored
 
     def fun_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect function name.").value
@@ -35,7 +55,6 @@ class Parser:
                 if not self.match(TokenType.COMMA): break
         self.consume(TokenType.RPAREN, "Expect ')' after parameters.")
 
-        # Support for effect io, cpu after )
         if self.match(TokenType.EFFECT):
             while True:
                 self.consume(TokenType.IDENTIFIER, "Expect effect name.")
@@ -50,7 +69,8 @@ class Parser:
             if not isinstance(body, list): body = [body]
             return funDecl(name, params, return_type, body)
 
-        raise Exception(f"Expect '=' after function signature at {self.peek().line}")
+        self.error_at_current("Expect '=' after function signature.")
+        return None
 
     def type_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect type name.").value
@@ -63,7 +83,7 @@ class Parser:
 
         if self.match(TokenType.EQ):
             if self.check(TokenType.LBRACE):
-                pass # Product type follows
+                pass
             else:
                 variants = []
                 while True:
@@ -86,7 +106,6 @@ class Parser:
                 self.consume(TokenType.COLON, "Expect ':' after field name.")
                 f_type = self.type_expr()
                 fields.append((f_name, f_type))
-                if not self.match(TokenType.COMMA): pass
             self.consume(TokenType.RBRACE, "Expect '}' after type fields.")
             return typeDecl(name, fields=fields, generics=generics)
 
@@ -117,7 +136,8 @@ class Parser:
         self.consume(TokenType.LBRACE, "Expect '{' after module name.")
         body = []
         while not self.check(TokenType.RBRACE) and not self.is_at_end():
-            body.append(self.declaration())
+            decl = self.declaration()
+            if decl: body.append(decl)
         self.consume(TokenType.RBRACE, "Expect '}' after module body.")
         return modDecl(name, body)
 
@@ -129,10 +149,8 @@ class Parser:
                 self.consume(TokenType.FUN, "Expect 'fun' for effect operation.")
                 op_name = self.consume(TokenType.IDENTIFIER, "Expect operation name.").value
                 self.consume(TokenType.LPAREN, "Expect '(' after operation name.")
-                while not self.match(TokenType.RPAREN):
-                    self.advance() # Skip params for now
-                if self.match(TokenType.ARROW):
-                    self.type_expr() # Skip return type
+                while not self.match(TokenType.RPAREN): self.advance()
+                if self.match(TokenType.ARROW): self.type_expr()
                 operations.append(op_name)
             self.consume(TokenType.RBRACE, "Expect '}' after effect declaration.")
             return effectDecl(name, operations)
@@ -346,7 +364,8 @@ class Parser:
         if self.match(TokenType.TRY):
             return tryExpr(self.expression())
 
-        raise Exception(f"Expect expression at {self.peek()} (line {self.peek().line})")
+        self.error_at_current("Expect expression.")
+        return None
 
     def match_expression(self):
         expr = self.expression()
@@ -365,7 +384,7 @@ class Parser:
         pairs = {}
         if not self.check(TokenType.RBRACE):
             while True:
-                key = self.expression() # Can be string or identifier
+                key = self.expression()
                 if self.match(TokenType.COLON):
                     val = self.expression()
                     pairs[key] = val
@@ -412,4 +431,17 @@ class Parser:
 
     def consume(self, type, message):
         if self.check(type): return self.advance()
-        raise Exception(f"{message} at {self.peek()} (line {self.peek().line})")
+        self.error_at_current(message)
+        raise Exception(message)
+
+    def error_at_current(self, message):
+        token = self.peek()
+        self.diagnostics.error(message, token.line, token.column)
+
+    def synchronize(self):
+        self.advance()
+        while not self.is_at_end():
+            if self.previous().type == TokenType.EOF: return
+            if self.peek().type in [TokenType.FUN, TokenType.LET, TokenType.VAR, TokenType.IF, TokenType.LOOP, TokenType.TYPE, TokenType.USE]:
+                return
+            self.advance()

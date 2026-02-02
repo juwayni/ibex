@@ -10,7 +10,7 @@ class IRGenerator:
 
     def next_reg(self):
         self.reg_count += 1
-        return f"r{self.reg_count}"
+        return f"v{self.reg_count}"
 
     def next_label(self, prefix="L"):
         self.label_count += 1
@@ -21,6 +21,11 @@ class IRGenerator:
             self.visit(stmt)
         return self.program
 
+    def emit(self, op, result=None, args=None):
+        instr = IRInstruction(op, result, args)
+        self.current_func.add(instr)
+        return result
+
     def visit(self, node):
         if node is None: return
         if isinstance(node, funDecl):
@@ -29,13 +34,13 @@ class IRGenerator:
             self.program.add_function(func)
             for stmt in node.body:
                 self.visit(stmt)
-            if not any(isinstance(i, IRReturn) for i in func.instructions):
-                func.add(IRReturn(None))
+            if not self.current_func.blocks[self.current_func.current_block] or self.current_func.blocks[self.current_func.current_block][-1].op != IROp.RET:
+                self.emit(IROp.RET, args=[None])
             self.current_func = None
 
         elif isinstance(node, letStmt):
             val = self.evaluate(node.initializer)
-            self.current_func.add(IRStore(node.name, val))
+            self.emit(IROp.STORE, args=[node.name, val])
 
         elif isinstance(node, ifStmt):
             cond = self.evaluate(node.condition)
@@ -43,41 +48,47 @@ class IRGenerator:
             else_label = self.next_label("else")
             merge_label = self.next_label("merge")
 
-            self.current_func.add(IRBranch(cond, then_label, else_label))
+            self.emit(IROp.BR, args=[cond, then_label, else_label])
 
-            self.current_func.add(IRLabel(then_label))
+            self.current_func.set_block(then_label)
             for stmt in node.then_branch:
                 self.visit(stmt)
-            self.current_func.add(IRJump(merge_label))
+            if not self.current_func.blocks[self.current_func.current_block] or self.current_func.blocks[self.current_func.current_block][-1].op != IROp.RET:
+                 self.emit(IROp.JMP, args=[merge_label])
 
-            self.current_func.add(IRLabel(else_label))
+            self.current_func.set_block(else_label)
             if node.else_branch:
                 for stmt in node.else_branch:
                     self.visit(stmt)
-            self.current_func.add(IRJump(merge_label))
+            if not self.current_func.blocks[self.current_func.current_block] or self.current_func.blocks[self.current_func.current_block][-1].op != IROp.RET:
+                 self.emit(IROp.JMP, args=[merge_label])
 
-            self.current_func.add(IRLabel(merge_label))
+            self.current_func.set_block(merge_label)
 
         elif isinstance(node, loopStmt):
             start_label = self.next_label("loop_start")
+            body_label = self.next_label("loop_body")
             end_label = self.next_label("loop_end")
 
-            self.current_func.add(IRLabel(start_label))
-            if node.iterator:
-                # Range loop simplified
-                iter_reg = self.next_reg()
-                self.current_func.add(IRConstant(0, iter_reg))
-                self.current_func.add(IRStore(node.iterator, iter_reg))
+            self.emit(IROp.JMP, args=[start_label])
+            self.current_func.set_block(start_label)
+            self.emit(IROp.JMP, args=[body_label])
 
+            self.current_func.set_block(body_label)
             for stmt in node.body:
                 self.visit(stmt)
+            self.emit(IROp.JMP, args=[start_label])
 
-            self.current_func.add(IRJump(start_label))
-            self.current_func.add(IRLabel(end_label))
+            self.current_func.set_block(end_label)
 
         elif isinstance(node, returnStmt):
             val = self.evaluate(node.value) if node.value else None
-            self.current_func.add(IRReturn(val))
+            self.emit(IROp.RET, args=[val])
+
+        elif isinstance(node, matchExpr):
+            # Complex to implement correctly in IR without more effort
+            # but let's at least evaluate the expression
+            self.evaluate(node.expr)
 
         elif isinstance(node, (Expression, list)):
             if isinstance(node, list):
@@ -89,53 +100,44 @@ class IRGenerator:
         if node is None: return None
         if isinstance(node, literal):
             reg = self.next_reg()
-            self.current_func.add(IRConstant(node.value, reg))
-            return reg
+            return self.emit(IROp.CONST, result=reg, args=[node.value])
 
         elif isinstance(node, identifier):
             reg = self.next_reg()
-            self.current_func.add(IRLoad(node.name, reg))
-            return reg
+            return self.emit(IROp.LOAD, result=reg, args=[node.name])
 
         elif isinstance(node, binaryExpr):
+            if node.operator.type.name == "DOT":
+                 left = self.evaluate(node.left)
+                 reg = self.next_reg()
+                 return self.emit(IROp.LOAD, result=reg, args=[f"{left}.{node.right.name}"])
+
             left = self.evaluate(node.left)
             right = self.evaluate(node.right)
             reg = self.next_reg()
+            op_map = {"+": IROp.ADD, "-": IROp.SUB, "*": IROp.MUL, "/": IROp.DIV, "==": IROp.EQ}
+            op = op_map.get(node.operator.value, IROp.ADD)
+
             if node.operator.value == "+":
-                 if isinstance(node.left, literal) and isinstance(node.left.value, str):
-                     self.current_func.add(IRCall("ibex_str_concat", [left, right], reg))
-                     return reg
-            self.current_func.add(IRBinary(node.operator.value, left, right, reg))
-            return reg
+                 return self.emit(IROp.CALL, result=reg, args=["ibex_string_concat", left, right])
+            else:
+                 return self.emit(op, result=reg, args=[left, right])
 
         elif isinstance(node, callExpr):
+            if isinstance(node.callee, identifier) and node.callee.name == "print":
+                args = [self.evaluate(a) for a in node.args]
+                reg = self.next_reg()
+                return self.emit(IROp.CALL, result=reg, args=["ibex_print_str"] + args)
+
             if isinstance(node.callee, binaryExpr) and node.callee.operator.type.name == "DOT":
                 if isinstance(node.callee.left, identifier):
                     reg = self.next_reg()
                     args = [self.evaluate(a) for a in node.args]
-                    self.current_func.add(IRFFICall("any", node.callee.left.name, node.callee.right.name, args, reg))
-                    return reg
+                    return self.emit(IROp.FFICALL, result=reg, args=[node.callee.left.name, node.callee.right.name] + args)
 
             callee_val = self.evaluate(node.callee)
             args = [self.evaluate(a) for a in node.args]
             reg = self.next_reg()
-            self.current_func.add(IRCall(callee_val, args, reg))
-            return reg
+            return self.emit(IROp.CALL, result=reg, args=[callee_val] + args)
 
-        elif isinstance(node, (doExpr, handleExpr)):
-            # Effects are complex for IR, just return dummy for now
-            reg = self.next_reg()
-            self.current_func.add(IRConstant(0, reg))
-            return reg
-
-        elif isinstance(node, listLiteral):
-            reg = self.next_reg()
-            self.current_func.add(IRConstant("[]", reg))
-            return reg
-
-        elif isinstance(node, mapLiteral):
-            reg = self.next_reg()
-            self.current_func.add(IRConstant("{}", reg))
-            return reg
-
-        return self.next_reg() # Fallback
+        return self.next_reg()

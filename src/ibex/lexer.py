@@ -1,87 +1,10 @@
-import enum
-
-class TokenType(enum.Enum):
-    # Keywords (24 Core)
-    LET = "let"
-    VAR = "var"
-    FUN = "fun"
-    TYPE = "type"
-    USE = "use"
-    MOD = "mod"
-    IF = "if"
-    ELSE = "else"
-    MATCH = "match"
-    LOOP = "loop"
-    RETURN = "return"
-    OWN = "own"
-    BORROW = "borrow"
-    SHARE = "share"
-    FOREIGN = "foreign"
-    EFFECT = "effect"
-    DO = "do"
-    HANDLE = "handle"
-    TRY = "try"
-    PANIC = "panic"
-    TARGET = "target"
-    INLINE = "inline"
-    EXTERN = "extern"
-    UNSAFE = "unsafe"
-
-    # Helpers & Literals
-    IN = "in"
-    AS = "as"
-    NOT = "not"
-    AND = "and"
-    OR = "or"
-    TRUE = "true"
-    FALSE = "false"
-    NIL = "nil"
-    ANY = "any"
-
-    IDENTIFIER = "IDENTIFIER"
-    NUMBER = "NUMBER"
-    STRING = "STRING"
-
-    # Operators and Punctuation
-    LPAREN = "("
-    RPAREN = ")"
-    LBRACE = "{"
-    RBRACE = "}"
-    LBRACKET = "["
-    RBRACKET = "]"
-    COMMA = ","
-    DOT = "."
-    COLON = ":"
-    ARROW = "->"
-    PLUS = "+"
-    MINUS = "-"
-    STAR = "*"
-    SLASH = "/"
-    EQ = "="
-    EQEQ = "=="
-    NEQ = "!="
-    LT = "<"
-    LTE = "<="
-    GT = ">"
-    GTE = ">="
-    PIPE = "|"
-    DOTDOT = ".."
-
-    EOF = "EOF"
-
-class Token:
-    def __init__(self, type, value, line, column):
-        self.type = type
-        self.value = value
-        self.line = line
-        self.column = column
-
-    def __repr__(self):
-        return f"Token({self.type}, {repr(self.value)}, {self.line}:{self.column})"
+from .tokens import TokenType, Token, KEYWORDS
 
 class Lexer:
-    def __init__(self, source):
+    def __init__(self, source, diagnostics, file_path="<string>"):
         self.source = source
+        self.diagnostics = diagnostics
+        self.file_path = file_path
         self.tokens = []
         self.start = 0
         self.current = 0
@@ -91,7 +14,11 @@ class Lexer:
     def scan_tokens(self):
         while not self.is_at_end():
             self.start = self.current
-            self.scan_token()
+            try:
+                self.scan_token()
+            except Exception as e:
+                self.diagnostics.error(str(e), self.line, self.column)
+                self.advance()
         self.tokens.append(Token(TokenType.EOF, "", self.line, self.column))
         return self.tokens
 
@@ -125,6 +52,7 @@ class Lexer:
         elif c == '|': self.add_token(TokenType.PIPE)
         elif c == '!':
             if self.match('='): self.add_token(TokenType.NEQ)
+            else: self.diagnostics.error("Unexpected character: !", self.line, self.column)
         elif c == '=':
             if self.match('='): self.add_token(TokenType.EQEQ)
             else: self.add_token(TokenType.EQ)
@@ -146,7 +74,7 @@ class Lexer:
         elif c.isdigit(): self.number()
         elif c.isalpha() or c == '_': self.identifier()
         else:
-            raise Exception(f"Unexpected character: {c} at {self.line}:{self.column}")
+            self.diagnostics.error(f"Unexpected character: {c}", self.line, self.column)
 
     def advance(self):
         c = self.source[self.current]
@@ -165,10 +93,6 @@ class Lexer:
         if self.is_at_end(): return '\0'
         return self.source[self.current]
 
-    def peek_next(self):
-        if self.current + 1 >= len(self.source): return '\0'
-        return self.source[self.current + 1]
-
     def add_token(self, type, value=None):
         if value is None:
             value = self.source[self.start:self.current]
@@ -182,9 +106,10 @@ class Lexer:
             self.advance()
 
         if self.is_at_end():
-            raise Exception("Unterminated string")
+            self.diagnostics.error("Unterminated string", self.line, self.column)
+            return
 
-        self.advance() # The closing "
+        self.advance()
         value = self.source[self.start + 1:self.current - 1]
         self.add_token(TokenType.STRING, value)
 
@@ -193,7 +118,7 @@ class Lexer:
         while self.peek().isdigit():
             self.advance()
 
-        if self.peek() == '.' and self.peek_next().isdigit():
+        if self.peek() == '.' and self.source[self.current+1:self.current+2].isdigit():
             is_float = True
             self.advance()
             while self.peek().isdigit():
@@ -209,5 +134,3 @@ class Lexer:
         text = self.source[self.start:self.current]
         type = KEYWORDS.get(text, TokenType.IDENTIFIER)
         self.add_token(type)
-
-KEYWORDS = {t.value: t for t in TokenType if t.name not in ["IDENTIFIER", "NUMBER", "STRING", "EOF", "LPAREN", "RPAREN", "LBRACE", "RBRACE", "LBRACKET", "RBRACKET", "COMMA", "DOT", "COLON", "ARROW", "PLUS", "MINUS", "STAR", "SLASH", "EQ", "EQEQ", "NEQ", "LT", "LTE", "GT", "GTE", "PIPE", "DOTDOT"]}
