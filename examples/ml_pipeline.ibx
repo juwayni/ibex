@@ -1,0 +1,35 @@
+// file: ml_pipeline.ibx
+
+use python.numpy as np
+use python.sklearn.ensemble as sklearn
+use rust.polars as pl
+use c.opencv as cv
+use js.chart as chart
+
+// Load and preprocess data
+fun load_data(path: str) -> any = {
+  pl.read_csv(path)
+}
+
+// Feature engineering
+fun engineer_features(df: any) -> any = {
+  df.with_column("age_squared")
+}
+
+// Train model
+fun train_model(X: any, y: any) -> any = {
+  let model = sklearn.RandomForestClassifier(n_estimators=100)
+  model.fit(X, y)
+  model
+}
+
+// Main pipeline
+fun main() = {
+  let df = load_data("data.csv")
+  let processed = engineer_features(df)
+  let X = processed.to_numpy()
+  let y = np.array([0, 1, 1, 0, 1])
+
+  let model = train_model(X, y)
+  print("Model trained successfully")
+}

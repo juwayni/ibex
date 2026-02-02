@@ -1,0 +1,33 @@
+// file: video_pipeline.ibx
+
+use python.cv2 as cv
+use rust.image as img
+use c.ffmpeg as ffmpeg
+use js.canvas as canvas
+
+type Frame = {
+  data: bytes
+  width: i32
+  height: i32
+  timestamp: f64
+}
+
+fun process_frame(frame: Frame, filters: [str]) -> Frame = {
+  print("Processing frame...")
+  frame
+}
+
+fun main() = {
+  let config = {
+    "input_path": "input.mp4",
+    "output_path": "output.mp4"
+  }
+
+  print("Starting video processing...")
+
+  loop i in 0..100 {
+    print("Processing frame")
+  }
+
+  print("Done!")
+}

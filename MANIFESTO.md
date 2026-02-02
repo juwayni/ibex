@@ -1,20 +1,19 @@
-# Ibex Manifesto: Usefulness Over Purity
+# Ibex Manifesto: Orchestrate Everything, Replace Nothing
 
-## Philosophy
-1. **Productivity beats theoretical safety**: A working program that orchestrates multiple languages is better than a "safe" program that takes weeks to write bindings for.
-2. **Clarity beats cleverness**: No complex type gymnastics. Simple, explicit intent.
-3. **FFI as a First-Class Citizen**: Importing `numpy` or `opencv` should be as easy as importing a native module.
-4. **Everything degrades gracefully**: Use static proofs where possible, fall back to runtime checks when needed.
-5. **Orchestration over replacement**: Ibex doesn't replace Rust or Python; it hosts them.
+## The Problem Space
+Modern software requires combining multiple ecosystems (Python for ML, C++ for performance, Rust for safety, etc.). Currently, this requires manual FFI, complex build systems, and painful memory negotiations.
 
-## Non-Negotiable Goals
-- **Universal Interoperability**: Zero manual bindings for C, C++, Rust, Python, JS, etc.
-- **Multi-Target Compilation**: Lowering to C, WASM, Python, JS, C#.
-- **Single-File Spec**: Easy for humans and LLMs to understand.
-- **Minimal Keywords**: < 30 fundamental concepts.
-- **Explicit > Implicit**: Prefer explicit intent, avoid hidden allocations.
+## The Ibex Solution
+Ibex is a **Universal Host Language (UHL)** that:
+1. Imports foreign libraries as if they were native.
+2. Compiles to multiple targets without changing syntax.
+3. Makes ownership explicit only where it matters.
+4. Provides a single mental model for all operations.
+5. Degrades gracefully when static guarantees fail.
 
-## Primary Use Cases
-- AI pipelines (Python + CUDA/C++).
-- Data engineering (Rust/C++ engines + high-level orchestration).
-- Glue code that doesn't suck.
+## Core Values
+1. **Leverage**: Maximize accomplishment per line.
+2. **Clarity**: Code should read like intent.
+3. **Reach**: Work with everything, everywhere.
+4. **Practicality**: Runtime checks beat compile-time gymnastics.
+5. **Simplicity**: The whole language fits in your head.

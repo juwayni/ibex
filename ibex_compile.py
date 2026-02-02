@@ -3,6 +3,7 @@ import argparse
 from ibex.lexer import Lexer
 from ibex.parser import Parser
 from ibex.semantics import SemanticAnalyzer
+from ibex.ir_gen import IRGenerator
 from ibex.codegen import CBackend
 
 def main():
@@ -24,7 +25,10 @@ def main():
         analyzer = SemanticAnalyzer()
         analyzer.analyze(ast)
 
-        backend = CBackend(ast)
+        ir_gen = IRGenerator()
+        ir_program = ir_gen.generate(ast)
+
+        backend = CBackend(ir_program)
         c_code = backend.generate()
 
         with open(args.output, "w") as f:

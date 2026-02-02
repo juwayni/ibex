@@ -13,95 +13,86 @@ class Parser:
         return Program(statements)
 
     def declaration(self):
-        is_pub = self.match(TokenType.PUB)
-        if self.match(TokenType.FN): return self.function_declaration(is_pub)
-        if self.match(TokenType.TYPE): return self.type_declaration(is_pub)
+        if self.check(TokenType.RBRACE): return None
+        if self.match(TokenType.FUN): return self.fun_declaration()
+        if self.match(TokenType.TYPE): return self.type_declaration()
+        if self.match(TokenType.USE): return self.use_declaration()
+        if self.match(TokenType.MOD): return self.mod_declaration()
         if self.match(TokenType.EFFECT): return self.effect_declaration()
-        if self.match(TokenType.USE): return self.import_declaration()
         return self.statement()
 
-    def type_expr(self):
-        if self.match(TokenType.IDENTIFIER, TokenType.NONE):
-            return self.previous().value
-        raise Exception(f"Expect type name at {self.peek()} (line {self.peek().line})")
-
-    def function_declaration(self, is_pub):
+    def fun_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect function name.").value
         self.consume(TokenType.LPAREN, "Expect '(' after function name.")
         params = []
         if not self.check(TokenType.RPAREN):
             while True:
-                param_name = self.consume(TokenType.IDENTIFIER, "Expect parameter name.").value
+                is_var = self.match(TokenType.VAR)
+                p_name = self.consume(TokenType.IDENTIFIER, "Expect parameter name.").value
                 self.consume(TokenType.COLON, "Expect ':' after parameter name.")
-                param_type = self.type_expr()
-                params.append((param_name, param_type))
+                p_type = self.type_expr()
+                params.append((p_name, p_type, is_var))
                 if not self.match(TokenType.COMMA): break
         self.consume(TokenType.RPAREN, "Expect ')' after parameters.")
+
+        # Support for effect io, cpu after )
+        if self.match(TokenType.EFFECT):
+            while True:
+                self.consume(TokenType.IDENTIFIER, "Expect effect name.")
+                if not self.match(TokenType.COMMA): break
 
         return_type = None
         if self.match(TokenType.ARROW):
             return_type = self.type_expr()
 
-        body = []
-        while not self.check(TokenType.END) and not self.is_at_end():
-            body.append(self.statement())
-        self.consume(TokenType.END, "Expect 'end' after function body.")
-        return FnDecl(name, params, return_type, body, is_pub)
+        if self.match(TokenType.EQ):
+            body = self.statement()
+            if not isinstance(body, list): body = [body]
+            return funDecl(name, params, return_type, body)
 
-    def type_declaration(self, is_pub):
+        raise Exception(f"Expect '=' after function signature at {self.peek().line}")
+
+    def type_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect type name.").value
-        fields = None
-        variants = None
+        generics = []
+        if self.match(TokenType.LT):
+            while True:
+                generics.append(self.consume(TokenType.IDENTIFIER, "Expect generic name.").value)
+                if not self.match(TokenType.COMMA): break
+            self.consume(TokenType.GT, "Expect '>' after generics.")
+
+        if self.match(TokenType.EQ):
+            if self.check(TokenType.LBRACE):
+                pass # Product type follows
+            else:
+                variants = []
+                while True:
+                    self.match(TokenType.PIPE)
+                    v_name = self.consume(TokenType.IDENTIFIER, "Expect variant name.").value
+                    v_types = []
+                    if self.match(TokenType.LPAREN):
+                        while True:
+                            v_types.append(self.type_expr())
+                            if not self.match(TokenType.COMMA): break
+                        self.consume(TokenType.RPAREN, "Expect ')' after variant types.")
+                    variants.append((v_name, v_types))
+                    if not self.match(TokenType.PIPE): break
+                return typeDecl(name, variants=variants, generics=generics)
 
         if self.match(TokenType.LBRACE):
             fields = []
             while not self.check(TokenType.RBRACE) and not self.is_at_end():
-                field_name = self.consume(TokenType.IDENTIFIER, "Expect field name.").value
+                f_name = self.consume(TokenType.IDENTIFIER, "Expect field name.").value
                 self.consume(TokenType.COLON, "Expect ':' after field name.")
-                field_type = self.type_expr()
-                fields.append((field_name, field_type))
+                f_type = self.type_expr()
+                fields.append((f_name, f_type))
                 if not self.match(TokenType.COMMA): pass
             self.consume(TokenType.RBRACE, "Expect '}' after type fields.")
-        elif self.match(TokenType.EQ):
-            variants = []
-            while True:
-                variant_name = self.consume(TokenType.IDENTIFIER, "Expect variant name.").value
-                v_types = []
-                if self.match(TokenType.LPAREN):
-                    while True:
-                        v_types.append(self.type_expr())
-                        if not self.match(TokenType.COMMA): break
-                    self.consume(TokenType.RPAREN, "Expect ')' after variant types.")
-                variants.append((variant_name, v_types))
-                if not self.match(TokenType.PIPE): break
+            return typeDecl(name, fields=fields, generics=generics)
 
-        self.consume(TokenType.END, "Expect 'end' after type declaration.")
-        return TypeDecl(name, fields, variants, is_pub)
+        return typeDecl(name, generics=generics)
 
-    def effect_declaration(self):
-        name = self.consume(TokenType.IDENTIFIER, "Expect effect name.").value
-        operations = []
-        while not self.check(TokenType.END) and not self.is_at_end():
-            self.consume(TokenType.FN, "Expect 'fn' for effect operation.")
-            op_name = self.consume(TokenType.IDENTIFIER, "Expect operation name.").value
-            self.consume(TokenType.LPAREN, "Expect '(' after operation name.")
-            params = []
-            if not self.check(TokenType.RPAREN):
-                while True:
-                    p_name = self.consume(TokenType.IDENTIFIER, "Expect parameter name.").value
-                    self.consume(TokenType.COLON, "Expect ':' after parameter name.")
-                    p_type = self.type_expr()
-                    params.append((p_name, p_type))
-                    if not self.match(TokenType.COMMA): break
-            self.consume(TokenType.RPAREN, "Expect ')' after parameters.")
-            ret_type = None
-            if self.match(TokenType.ARROW):
-                ret_type = self.type_expr()
-            operations.append((op_name, params, ret_type))
-        self.consume(TokenType.END, "Expect 'end' after effect declaration.")
-        return EffectDecl(name, operations)
-
-    def import_declaration(self):
+    def use_declaration(self):
         is_foreign = self.match(TokenType.FOREIGN)
         path = []
         path.append(self.consume(TokenType.IDENTIFIER, "Expect path.").value)
@@ -112,21 +103,64 @@ class Parser:
         if self.match(TokenType.AS):
             alias = self.consume(TokenType.IDENTIFIER, "Expect alias.").value
 
-        return ImportStmt(is_foreign, ".".join(path), alias)
+        if self.match(TokenType.EQ):
+            self.consume(TokenType.LBRACE, "Expect '{' for stubs.")
+            while not self.check(TokenType.RBRACE) and not self.is_at_end():
+                self.declaration()
+                if not self.match(TokenType.COMMA): pass
+            self.consume(TokenType.RBRACE, "Expect '}' after stubs.")
+
+        return useStmt(".".join(path), alias, is_foreign=is_foreign)
+
+    def mod_declaration(self):
+        name = self.consume(TokenType.IDENTIFIER, "Expect module name.").value
+        self.consume(TokenType.LBRACE, "Expect '{' after module name.")
+        body = []
+        while not self.check(TokenType.RBRACE) and not self.is_at_end():
+            body.append(self.declaration())
+        self.consume(TokenType.RBRACE, "Expect '}' after module body.")
+        return modDecl(name, body)
+
+    def effect_declaration(self):
+        name = self.consume(TokenType.IDENTIFIER, "Expect effect name.").value
+        if self.match(TokenType.LBRACE):
+            operations = []
+            while not self.check(TokenType.RBRACE) and not self.is_at_end():
+                self.consume(TokenType.FUN, "Expect 'fun' for effect operation.")
+                op_name = self.consume(TokenType.IDENTIFIER, "Expect operation name.").value
+                self.consume(TokenType.LPAREN, "Expect '(' after operation name.")
+                while not self.match(TokenType.RPAREN):
+                    self.advance() # Skip params for now
+                if self.match(TokenType.ARROW):
+                    self.type_expr() # Skip return type
+                operations.append(op_name)
+            self.consume(TokenType.RBRACE, "Expect '}' after effect declaration.")
+            return effectDecl(name, operations)
+        return effectDecl(name, [])
+
+    def type_expr(self):
+        if self.match(TokenType.IDENTIFIER, TokenType.NIL, TokenType.ANY):
+            res = self.previous().value
+            while self.match(TokenType.DOT):
+                res += "." + self.consume(TokenType.IDENTIFIER, "Expect type part.").value
+            return res
+        if self.match(TokenType.LBRACKET):
+            inner = self.type_expr()
+            self.consume(TokenType.RBRACKET, "Expect ']' after array type.")
+            return f"[{inner}]"
+        return "any"
 
     def statement(self):
-        if self.match(TokenType.LET): return self.let_statement()
+        if self.check(TokenType.RBRACE): return None
+        if self.match(TokenType.LET): return self.let_statement(is_var=False)
+        if self.match(TokenType.VAR): return self.let_statement(is_var=True)
         if self.match(TokenType.IF): return self.if_statement()
-        if self.match(TokenType.WHILE): return self.while_statement()
-        if self.match(TokenType.FOR): return self.for_statement()
-        if self.match(TokenType.TRY): return self.try_statement()
+        if self.match(TokenType.LOOP): return self.loop_statement()
         if self.match(TokenType.RETURN): return self.return_statement()
-        if self.match(TokenType.BREAK): return BreakStmt()
-        if self.match(TokenType.CONTINUE): return ContinueStmt()
+        if self.match(TokenType.LBRACE): return self.block()
         return self.expression_statement()
 
-    def let_statement(self):
-        is_mut = self.match(TokenType.MUT)
+    def let_statement(self, is_var):
         name = self.consume(TokenType.IDENTIFIER, "Expect variable name.").value
         type_expr = None
         if self.match(TokenType.COLON):
@@ -134,85 +168,45 @@ class Parser:
 
         self.consume(TokenType.EQ, "Expect '=' after variable name.")
         initializer = self.expression()
-        return LetStmt(name, is_mut, type_expr, initializer)
-
-    def while_statement(self):
-        condition = self.expression()
-        body = []
-        while not self.check(TokenType.END) and not self.is_at_end():
-            body.append(self.statement())
-        self.consume(TokenType.END, "Expect 'end' after while loop.")
-        return WhileStmt(condition, body)
-
-    def for_statement(self):
-        iterator = self.consume(TokenType.IDENTIFIER, "Expect iterator name.").value
-        self.consume(TokenType.IN, "Expect 'in' after iterator name.")
-        iterable = self.expression()
-        body = []
-        while not self.check(TokenType.END) and not self.is_at_end():
-            body.append(self.statement())
-        self.consume(TokenType.END, "Expect 'end' after for loop.")
-        return ForStmt(iterator, iterable, body)
+        return letStmt(name, type_expr, initializer, is_var=is_var)
 
     def if_statement(self):
         condition = self.expression()
-        then_branch = []
-        while not self.check(TokenType.ELSE) and not self.check(TokenType.END) and not self.is_at_end():
-            then_branch.append(self.statement())
+        then_branch = self.statement()
+        if not isinstance(then_branch, list): then_branch = [then_branch]
 
         else_branch = None
         if self.match(TokenType.ELSE):
-            else_branch = []
-            while not self.check(TokenType.END) and not self.is_at_end():
-                else_branch.append(self.statement())
+            else_branch = self.statement()
+            if not isinstance(else_branch, list): else_branch = [else_branch]
 
-        self.consume(TokenType.END, "Expect 'end' after if statement.")
-        return IfStmt(condition, then_branch, else_branch)
+        return ifStmt(condition, then_branch, else_branch)
 
-    def handle_statement(self):
-        body = []
-        while not self.check(TokenType.MATCH) and not self.check(TokenType.END) and not self.is_at_end():
-            body.append(self.statement())
+    def loop_statement(self):
+        iterator = None
+        iterable = None
+        if self.check(TokenType.IDENTIFIER) and self.peek_next().type == TokenType.IN:
+            iterator = self.advance().value
+            self.consume(TokenType.IN, "Expect 'in'.")
+            iterable = self.expression()
 
-        handlers = []
-        if self.match(TokenType.MATCH):
-            while not self.check(TokenType.END) and not self.is_at_end():
-                op_name = self.consume(TokenType.IDENTIFIER, "Expect operation name.").value
-                self.consume(TokenType.LPAREN, "Expect '(' after operation.")
-                h_params = []
-                if not self.check(TokenType.RPAREN):
-                    while True:
-                        h_params.append(self.consume(TokenType.IDENTIFIER, "Expect param name.").value)
-                        if not self.match(TokenType.COMMA): break
-                self.consume(TokenType.RPAREN, "Expect ')' after operation.")
-                self.consume(TokenType.ARROW, "Expect '->' after handler.")
-                h_body = self.statement()
-                handlers.append((op_name, h_params, h_body))
-
-        self.consume(TokenType.END, "Expect 'end' after handle expression.")
-        return HandleStmt(body, handlers)
-
-    def try_statement(self):
-        body = []
-        while not self.check(TokenType.MATCH) and not self.check(TokenType.END) and not self.is_at_end():
-            body.append(self.statement())
-
-        catch_arms = []
-        if self.match(TokenType.MATCH):
-            while not self.check(TokenType.END) and not self.is_at_end():
-                pattern = self.expression()
-                self.consume(TokenType.ARROW, "Expect '->' after pattern.")
-                c_body = self.statement()
-                catch_arms.append((pattern, c_body))
-
-        self.consume(TokenType.END, "Expect 'end' after try statement.")
-        return TryStmt(body, catch_arms)
+        body = self.statement()
+        if not isinstance(body, list): body = [body]
+        return loopStmt(iterator, iterable, body)
 
     def return_statement(self):
         value = None
-        if not self.check(TokenType.END) and not self.check(TokenType.ELSE):
+        if not self.check(TokenType.RBRACE) and not self.is_at_end():
             value = self.expression()
-        return ReturnStmt(value)
+        return returnStmt(value)
+
+    def block(self):
+        statements = []
+        while not self.check(TokenType.RBRACE) and not self.is_at_end():
+            decl = self.declaration()
+            if decl: statements.append(decl)
+        self.consume(TokenType.RBRACE, "Expect '}' after block.")
+        return statements
 
     def expression_statement(self):
         expr = self.expression()
@@ -223,6 +217,10 @@ class Parser:
 
     def assignment(self):
         expr = self.logic_or()
+        if self.match(TokenType.EQ):
+            operator = self.previous()
+            right = self.assignment()
+            return binaryExpr(expr, operator, right)
         return expr
 
     def logic_or(self):
@@ -230,7 +228,7 @@ class Parser:
         while self.match(TokenType.OR):
             operator = self.previous()
             right = self.logic_and()
-            expr = BinaryExpr(expr, operator, right)
+            expr = binaryExpr(expr, operator, right)
         return expr
 
     def logic_and(self):
@@ -238,23 +236,23 @@ class Parser:
         while self.match(TokenType.AND):
             operator = self.previous()
             right = self.equality()
-            expr = BinaryExpr(expr, operator, right)
+            expr = binaryExpr(expr, operator, right)
         return expr
 
     def equality(self):
         expr = self.comparison()
-        while self.match(TokenType.EQEQ, TokenType.NEQ, TokenType.IS):
+        while self.match(TokenType.EQEQ, TokenType.NEQ):
             operator = self.previous()
             right = self.comparison()
-            expr = BinaryExpr(expr, operator, right)
+            expr = binaryExpr(expr, operator, right)
         return expr
 
     def comparison(self):
         expr = self.term()
-        while self.match(TokenType.GT, TokenType.GTE, TokenType.LT, TokenType.LTE):
+        while self.match(TokenType.GT, TokenType.GTE, TokenType.LT, TokenType.LTE, TokenType.DOTDOT):
             operator = self.previous()
             right = self.term()
-            expr = BinaryExpr(expr, operator, right)
+            expr = binaryExpr(expr, operator, right)
         return expr
 
     def term(self):
@@ -262,7 +260,7 @@ class Parser:
         while self.match(TokenType.PLUS, TokenType.MINUS):
             operator = self.previous()
             right = self.factor()
-            expr = BinaryExpr(expr, operator, right)
+            expr = binaryExpr(expr, operator, right)
         return expr
 
     def factor(self):
@@ -270,53 +268,59 @@ class Parser:
         while self.match(TokenType.STAR, TokenType.SLASH):
             operator = self.previous()
             right = self.unary()
-            expr = BinaryExpr(expr, operator, right)
+            expr = binaryExpr(expr, operator, right)
         return expr
 
     def unary(self):
-        if self.match(TokenType.NOT, TokenType.MINUS):
+        if self.match(TokenType.NOT, TokenType.MINUS, TokenType.OWN, TokenType.BORROW, TokenType.SHARE, TokenType.FOREIGN):
             operator = self.previous()
             right = self.unary()
-            return UnaryExpr(operator, right)
-        if self.match(TokenType.PERFORM):
-            return self.perform_expression()
+            return unaryExpr(operator, right)
         return self.primary()
 
-    def perform_expression(self):
-        op_path = []
-        op_path.append(self.consume(TokenType.IDENTIFIER, "Expect effect name.").value)
-        while self.match(TokenType.DOT):
-            op_path.append(self.consume(TokenType.IDENTIFIER, "Expect operation name.").value)
-
-        self.consume(TokenType.LPAREN, "Expect '(' after operation.")
-        args = []
-        if not self.check(TokenType.RPAREN):
-            while True:
-                args.append(self.expression())
-                if not self.match(TokenType.COMMA): break
-        self.consume(TokenType.RPAREN, "Expect ')' after arguments.")
-        return PerformExpr(".".join(op_path), args)
-
     def primary(self):
-        if self.match(TokenType.FALSE): return Literal(False)
-        if self.match(TokenType.TRUE): return Literal(True)
-        if self.match(TokenType.NONE): return Literal(None)
+        if self.match(TokenType.FALSE): return literal(False)
+        if self.match(TokenType.TRUE): return literal(True)
+        if self.match(TokenType.NIL): return literal(None)
         if self.match(TokenType.NUMBER, TokenType.STRING):
-            return Literal(self.previous().value)
+            return literal(self.previous().value)
 
         if self.match(TokenType.MATCH):
             return self.match_expression()
 
+        if self.match(TokenType.LBRACE):
+            return self.finish_struct_init(None)
+
+        if self.match(TokenType.DO):
+            is_parallel = self.match(TokenType.IDENTIFIER) and self.previous().value == "parallel"
+            body = self.statement()
+            if not isinstance(body, list): body = [body]
+            return doExpr(body, is_parallel=is_parallel)
+
         if self.match(TokenType.HANDLE):
-            return self.handle_statement()
+            body = self.statement()
+            if not isinstance(body, list): body = [body]
+            self.consume(TokenType.MATCH, "Expect 'match' after handle body.")
+            self.consume(TokenType.LBRACE, "Expect '{' after match.")
+            handlers = []
+            while not self.check(TokenType.RBRACE):
+                self.match(TokenType.PIPE)
+                op_name = self.consume(TokenType.IDENTIFIER, "Expect op name.").value
+                self.consume(TokenType.LPAREN, "Expect '(' after op.")
+                while not self.match(TokenType.RPAREN): self.advance()
+                self.consume(TokenType.ARROW, "Expect '->' after handler.")
+                h_body = self.statement()
+                handlers.append((op_name, h_body))
+            self.consume(TokenType.RBRACE, "Expect '}' after handlers.")
+            return handleExpr(body, handlers)
 
         if self.match(TokenType.IDENTIFIER):
-            expr = Identifier(self.previous().value)
+            expr = identifier(self.previous().value)
             while True:
                 if self.match(TokenType.DOT):
                     dot_token = self.previous()
                     name = self.consume(TokenType.IDENTIFIER, "Expect property name after '.'.").value
-                    expr = BinaryExpr(expr, dot_token, Identifier(name))
+                    expr = binaryExpr(expr, dot_token, identifier(name))
                 elif self.match(TokenType.LPAREN):
                     expr = self.finish_call(expr)
                 elif self.match(TokenType.LBRACE):
@@ -337,32 +341,37 @@ class Parser:
                     elements.append(self.expression())
                     if not self.match(TokenType.COMMA): break
             self.consume(TokenType.RBRACKET, "Expect ']' after list.")
-            return ListLiteral(elements)
+            return listLiteral(elements)
+
+        if self.match(TokenType.TRY):
+            return tryExpr(self.expression())
 
         raise Exception(f"Expect expression at {self.peek()} (line {self.peek().line})")
 
     def match_expression(self):
         expr = self.expression()
+        self.consume(TokenType.LBRACE, "Expect '{' after match expression.")
         arms = []
-        while not self.check(TokenType.END) and not self.is_at_end():
+        while not self.check(TokenType.RBRACE) and not self.is_at_end():
+            self.match(TokenType.PIPE)
             pattern = self.expression()
             self.consume(TokenType.ARROW, "Expect '->' after pattern.")
             body = self.statement()
             arms.append((pattern, body))
-        self.consume(TokenType.END, "Expect 'end' after match expression.")
-        return MatchExpr(expr, arms)
+        self.consume(TokenType.RBRACE, "Expect '}' after match expression.")
+        return matchExpr(expr, arms)
 
     def finish_struct_init(self, name_expr):
-        fields = {}
+        pairs = {}
         if not self.check(TokenType.RBRACE):
             while True:
-                field_name = self.consume(TokenType.IDENTIFIER, "Expect field name.").value
-                self.consume(TokenType.COLON, "Expect ':' after field name.")
-                value = self.expression()
-                fields[field_name] = value
+                key = self.expression() # Can be string or identifier
+                if self.match(TokenType.COLON):
+                    val = self.expression()
+                    pairs[key] = val
                 if not self.match(TokenType.COMMA): break
         self.consume(TokenType.RBRACE, "Expect '}' after struct init.")
-        return CallExpr(name_expr, fields)
+        return mapLiteral(pairs)
 
     def finish_call(self, callee):
         args = []
@@ -371,7 +380,7 @@ class Parser:
                 args.append(self.expression())
                 if not self.match(TokenType.COMMA): break
         self.consume(TokenType.RPAREN, "Expect ')' after arguments.")
-        return CallExpr(callee, args)
+        return callExpr(callee, args)
 
     def match(self, *types):
         for type in types:
@@ -393,6 +402,10 @@ class Parser:
 
     def peek(self):
         return self.tokens[self.current]
+
+    def peek_next(self):
+        if self.current + 1 >= len(self.tokens): return self.tokens[-1]
+        return self.tokens[self.current + 1]
 
     def previous(self):
         return self.tokens[self.current - 1]

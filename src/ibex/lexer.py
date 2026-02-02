@@ -1,45 +1,46 @@
 import enum
-import re
 
 class TokenType(enum.Enum):
-    # Keywords
-    USE = "use"
-    FN = "fn"
+    # Keywords (24 Core)
     LET = "let"
-    MUT = "mut"
+    VAR = "var"
+    FUN = "fun"
     TYPE = "type"
+    USE = "use"
+    MOD = "mod"
     IF = "if"
     ELSE = "else"
-    FOR = "for"
-    IN = "in"
-    WHILE = "while"
     MATCH = "match"
+    LOOP = "loop"
     RETURN = "return"
-    BREAK = "break"
-    CONTINUE = "continue"
-    AS = "as"
-    IS = "is"
-    PUB = "pub"
+    OWN = "own"
+    BORROW = "borrow"
+    SHARE = "share"
     FOREIGN = "foreign"
     EFFECT = "effect"
-    PERFORM = "perform"
+    DO = "do"
     HANDLE = "handle"
     TRY = "try"
     PANIC = "panic"
-    OWN = "own"
-    BORROW = "borrow"
-    END = "end"
+    TARGET = "target"
+    INLINE = "inline"
+    EXTERN = "extern"
+    UNSAFE = "unsafe"
+
+    # Helpers & Literals
+    IN = "in"
+    AS = "as"
+    NOT = "not"
     AND = "and"
     OR = "or"
-    NOT = "not"
+    TRUE = "true"
+    FALSE = "false"
+    NIL = "nil"
+    ANY = "any"
 
-    # Literals
     IDENTIFIER = "IDENTIFIER"
     NUMBER = "NUMBER"
     STRING = "STRING"
-    TRUE = "true"
-    FALSE = "false"
-    NONE = "none"
 
     # Operators and Punctuation
     LPAREN = "("
@@ -64,6 +65,7 @@ class TokenType(enum.Enum):
     GT = ">"
     GTE = ">="
     PIPE = "|"
+    DOTDOT = ".."
 
     EOF = "EOF"
 
@@ -105,14 +107,21 @@ class Lexer:
         elif c == '[': self.add_token(TokenType.LBRACKET)
         elif c == ']': self.add_token(TokenType.RBRACKET)
         elif c == ',': self.add_token(TokenType.COMMA)
-        elif c == '.': self.add_token(TokenType.DOT)
+        elif c == '.':
+            if self.match('.'): self.add_token(TokenType.DOTDOT)
+            else: self.add_token(TokenType.DOT)
         elif c == ':': self.add_token(TokenType.COLON)
         elif c == '+': self.add_token(TokenType.PLUS)
         elif c == '-':
             if self.match('>'): self.add_token(TokenType.ARROW)
             else: self.add_token(TokenType.MINUS)
         elif c == '*': self.add_token(TokenType.STAR)
-        elif c == '/': self.add_token(TokenType.SLASH)
+        elif c == '/':
+            if self.match('/'):
+                while self.peek() != '\n' and not self.is_at_end():
+                    self.advance()
+            else:
+                self.add_token(TokenType.SLASH)
         elif c == '|': self.add_token(TokenType.PIPE)
         elif c == '!':
             if self.match('='): self.add_token(TokenType.NEQ)
@@ -156,6 +165,10 @@ class Lexer:
         if self.is_at_end(): return '\0'
         return self.source[self.current]
 
+    def peek_next(self):
+        if self.current + 1 >= len(self.source): return '\0'
+        return self.source[self.current + 1]
+
     def add_token(self, type, value=None):
         if value is None:
             value = self.source[self.start:self.current]
@@ -189,10 +202,6 @@ class Lexer:
         val = self.source[self.start:self.current]
         self.add_token(TokenType.NUMBER, float(val) if is_float else int(val))
 
-    def peek_next(self):
-        if self.current + 1 >= len(self.source): return '\0'
-        return self.source[self.current + 1]
-
     def identifier(self):
         while self.peek().isalnum() or self.peek() == '_':
             self.advance()
@@ -201,4 +210,4 @@ class Lexer:
         type = KEYWORDS.get(text, TokenType.IDENTIFIER)
         self.add_token(type)
 
-KEYWORDS = {t.value: t for t in TokenType if t.name not in ["IDENTIFIER", "NUMBER", "STRING", "EOF", "LPAREN", "RPAREN", "LBRACE", "RBRACE", "LBRACKET", "RBRACKET", "COMMA", "DOT", "COLON", "ARROW", "PLUS", "MINUS", "STAR", "SLASH", "EQ", "EQEQ", "NEQ", "LT", "LTE", "GT", "GTE", "PIPE"]}
+KEYWORDS = {t.value: t for t in TokenType if t.name not in ["IDENTIFIER", "NUMBER", "STRING", "EOF", "LPAREN", "RPAREN", "LBRACE", "RBRACE", "LBRACKET", "RBRACKET", "COMMA", "DOT", "COLON", "ARROW", "PLUS", "MINUS", "STAR", "SLASH", "EQ", "EQEQ", "NEQ", "LT", "LTE", "GT", "GTE", "PIPE", "DOTDOT"]}

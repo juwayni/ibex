@@ -5,10 +5,13 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdbool.h>
+#include <stdint.h>
 
 // Ibex String utilities
 static inline char* ibex_str_concat(const char* s1, const char* s2) {
-    char* res = malloc(strlen(s1) + strlen(s2) + 1);
+    if (!s1 || !s2) return NULL;
+    char* res = (char*)malloc(strlen(s1) + strlen(s2) + 1);
+    if (!res) return NULL;
     strcpy(res, s1);
     strcat(res, s2);
     return res;
@@ -16,21 +19,19 @@ static inline char* ibex_str_concat(const char* s1, const char* s2) {
 
 // Basic print
 static inline void ibex_print_str(const char* s) {
-    printf("%s\n", s);
+    if (s) printf("%s\n", s);
 }
 
-static inline void ibex_print_int(int i) {
-    printf("%d\n", i);
-}
+// FFI Bridge
+typedef void* (*IbexFFIFunc)(int argc, void** args);
 
-// FFI Placeholder for Python
-typedef void* IbexForeignModule;
-static inline IbexForeignModule ibex_load_python(const char* name) {
-    // Placeholder for actual Python initialization and import
+static inline void* ibex_ffi_call(const char* module, const char* function, int argc, void** args) {
+    printf("[FFI] Calling %s.%s with %d args\n", module, function, argc);
+    // Real implementation would use dlopen/dlsym or language-specific runtime hooks
     return NULL;
 }
 
-// Algebraic Effects Support (Minimal)
+// Algebraic Effects
 typedef void* (*IbexHandlerFunc)(void* arg);
 typedef struct {
     const char* op_name;
@@ -41,13 +42,15 @@ static IbexHandler ibex_handler_stack[100];
 static int ibex_handler_top = -1;
 
 static inline void ibex_push_handler(const char* op, IbexHandlerFunc h) {
-    ibex_handler_top++;
-    ibex_handler_stack[ibex_handler_top].op_name = op;
-    ibex_handler_stack[ibex_handler_top].handler = h;
+    if (ibex_handler_top < 99) {
+        ibex_handler_top++;
+        ibex_handler_stack[ibex_handler_top].op_name = op;
+        ibex_handler_stack[ibex_handler_top].handler = h;
+    }
 }
 
 static inline void ibex_pop_handler() {
-    ibex_handler_top--;
+    if (ibex_handler_top >= 0) ibex_handler_top--;
 }
 
 static inline void* ibex_perform(const char* op, void* arg) {
@@ -56,8 +59,7 @@ static inline void* ibex_perform(const char* op, void* arg) {
             return ibex_handler_stack[i].handler(arg);
         }
     }
-    fprintf(stderr, "Unhandled effect: %s\n", op);
-    exit(1);
+    return NULL;
 }
 
 #endif

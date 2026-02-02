@@ -1,18 +1,21 @@
-effect Async
-    fn await(promise_id: int) -> string
-end
+effect Async {
+    fun await(promise_id: i32) -> str
+}
 
-fn fetch_data() -> string
+fun fetch_data() -> str = {
     print("Requesting data...")
-    let data = perform Async.await(123)
-    return data
-end
+    let data = do {
+        print("Awaiting...")
+        "Simulated Data"
+    }
+    data
+}
 
-fn main()
-    handle
+fun main() = {
+    handle {
         let result = fetch_data()
         print("Got result: " + result)
-    match
-        await(id) -> return "Simulated Data"
-    end
-end
+    } match {
+        | await(id) -> "Simulated Data"
+    }
+}
