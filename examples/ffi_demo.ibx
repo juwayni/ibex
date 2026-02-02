@@ -1,0 +1,12 @@
+use foreign python.math as pymath
+use foreign c.math as cmath
+
+fn main()
+    let x = 16
+    let root_py = pymath.sqrt(x)
+    let root_c = cmath.sqrt(x)
+
+    if root_py == root_c
+        print("Interoperability verified!")
+    end
+end

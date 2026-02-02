@@ -1,0 +1,7 @@
+fn hello(name: string)
+    print("Hello, " + name)
+end
+
+fn main()
+    hello("Ibex")
+end
