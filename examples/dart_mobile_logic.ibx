@@ -1,0 +1,10 @@
+// examples/dart_mobile_logic.ibx
+use dart.ui.Theme as Theme
+use dart.core.Analytics as Analytics
+
+fun main() = {
+  print("Ibex calling Dart...")
+  let color = Theme.GetPrimaryColor()
+  Analytics.TrackEvent("IbexAppStarted")
+  print("Dart event tracked.")
+}

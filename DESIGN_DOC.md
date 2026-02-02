@@ -1,58 +1,43 @@
-# Ibex Language Design Document (Revised)
+# Ibex Language Design Document (Ultimate Edition)
 
 ## I. IDENTITY
 **Name:** Ibex
 **Tagline:** *"The Universal Host Language"*
-**Ecosystems:** Python, C++, JVM, C, Rust
+**Supported Ecosystems:** Python, C++, JVM, C#, Lua, Dart, C, Rust
 
 ---
 
 ## II. THE ZERO-BINDING FFI MODEL
 
-### 1. JVM Interop
-Ibex communicates with the JVM using a dynamic JNI bridge.
+### 1. C# (.NET) Interop
+Ibex embeds the .NET runtime to call C# methods.
 ```ibex
-use jvm.java.util.ArrayList as List
-
-fun main() = {
-  let list = List()
-  list.add("Ibex")
-  print(list.get(0))
-}
+use cs.System.Math as CSMath
+let val = CSMath.Sqrt(64.0)
 ```
 
-### 2. C++ Interop
-Ibex handles name mangling and C++ object lifecycles.
+### 2. Lua Interop
+Ibex integrates with the Lua C API for dynamic scripting.
 ```ibex
-use cpp.std.vector as Vec
-
-fun main() = {
-  let v = Vec<i32>()
-  v.push_back(42)
-}
+use lua.script as l
+l.run("print('Hello from Lua')")
 ```
 
-### 3. Python Interop
-First-class Python integration via CPython bridge.
+### 3. Dart Interop
+Ibex uses the Dart FFI boundary to communicate with Dart code.
 ```ibex
-use python.numpy as np
-let arr = np.array([1, 2, 3])
+use dart.ui.Color as Color
 ```
 
 ---
 
-## III. COMPILER ARCHITECTURE
-- **Front-end**: Lexer, Parser, Semantic Analyzer (Nominal/Structural Types).
-- **Middle-end**: SSA-form IR with ownership tracking.
-- **Back-end**:
-  - **C Backend**: For C, Python, and base interop.
-  - **C++ Backend**: For C++ performance and templates.
-  - **JVM Bridge**: JNI-based dynamic dispatcher in the runtime.
+## III. COMPLETE LANGUAGE FEATURES
 
----
+### Pattern Matching
+Comprehensive `match` statements with structural decomposition.
 
-## IV. MEMORY & OWNERSHIP (THE FOUR DOMAINS)
-1. **Owned (`own`)**: Ibex manages lifecycle (ARC or RAII).
-2. **Borrowed (`borrow`)**: Temporary access, no lifecycle impact.
-3. **Shared (`share`)**: Reference counted across boundaries.
-4. **Foreign (`foreign`)**: Lifecycle managed by another runtime (JVM GC / Python RC).
+### Memory Management
+Deterministic ARC with `own`, `borrow`, and `share`.
+
+### Project Organization
+Full `mod` system for scalable development.

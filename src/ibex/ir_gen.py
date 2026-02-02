@@ -8,6 +8,7 @@ class IRGenerator:
         self.reg_count = 0
         self.label_count = 0
         self.aliases = {}
+        self.loop_stack = [] # (start, end) labels
 
     def next_reg(self):
         self.reg_count += 1
@@ -74,6 +75,8 @@ class IRGenerator:
             body_label = self.next_label("loop_body")
             end_label = self.next_label("loop_end")
 
+            self.loop_stack.append((start_label, end_label))
+
             self.emit(IROp.JMP, args=[start_label])
             self.current_func.set_block(start_label)
             self.emit(IROp.JMP, args=[body_label])
@@ -84,15 +87,32 @@ class IRGenerator:
             self.emit(IROp.JMP, args=[start_label])
 
             self.current_func.set_block(end_label)
+            self.loop_stack.pop()
 
         elif isinstance(node, returnStmt):
             val = self.evaluate(node.value) if node.value else None
             self.emit(IROp.RET, args=[val])
 
         elif isinstance(node, matchExpr):
-            # Complex to implement correctly in IR without more effort
-            # but let's at least evaluate the expression
-            self.evaluate(node.expr)
+            val = self.evaluate(node.expr)
+            merge_label = self.next_label("match_merge")
+
+            for pattern, body in node.arms:
+                arm_label = self.next_label("arm")
+                skip_label = self.next_label("skip")
+                p_val = self.evaluate(pattern)
+                cond = self.next_reg()
+                self.emit(IROp.EQ, result=cond, args=[val, p_val])
+                self.emit(IROp.BR, args=[cond, arm_label, skip_label])
+
+                self.current_func.set_block(arm_label)
+                self.visit(body)
+                self.emit(IROp.JMP, args=[merge_label])
+
+                self.current_func.set_block(skip_label)
+
+            self.emit(IROp.JMP, args=[merge_label])
+            self.current_func.set_block(merge_label)
 
         elif isinstance(node, (Expression, list)):
             if isinstance(node, list):
@@ -131,6 +151,11 @@ class IRGenerator:
                  return self.emit(op, result=reg, args=[left, right])
 
         elif isinstance(node, callExpr):
+            if isinstance(node.callee, identifier) and node.callee.name == "print":
+                args = [self.evaluate(a) for a in node.args]
+                reg = self.next_reg()
+                return self.emit(IROp.CALL, result=reg, args=["ibex_print_str"] + args)
+
             if isinstance(node.callee, identifier) and node.callee.name in self.aliases:
                 path = self.aliases[node.callee.name]
                 parts = path.split(".")
@@ -139,11 +164,6 @@ class IRGenerator:
                 if parts[0] == "jvm":
                      return self.emit(IROp.FFICALL, result=reg, args=["jvm", ".".join(parts[1:]), "init"] + args)
                 return self.emit(IROp.FFICALL, result=reg, args=[parts[0], ".".join(parts[1:])] + args)
-
-            if isinstance(node.callee, identifier) and node.callee.name == "print":
-                args = [self.evaluate(a) for a in node.args]
-                reg = self.next_reg()
-                return self.emit(IROp.CALL, result=reg, args=["ibex_print_str"] + args)
 
             if isinstance(node.callee, binaryExpr) and node.callee.operator.type.name == "DOT":
                 if isinstance(node.callee.left, identifier):

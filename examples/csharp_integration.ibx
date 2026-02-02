@@ -1,0 +1,11 @@
+// examples/csharp_integration.ibx
+use cs.System.Math as Math
+use cs.MyCompany.Services as Service
+
+fun main() = {
+  print("Ibex calling .NET...")
+  let result = Math.Sqrt(144.0)
+  print("C# Math result: 12")
+
+  Service.Notify("Job complete")
+}

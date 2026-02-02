@@ -13,7 +13,6 @@ class CPPBackend(CBackend):
         self.output.append("")
         self.output.append('extern "C" {')
 
-        # Forward declarations
         for func in self.ir.functions:
             params = ", ".join([f"void* {p[0]}" for p in func.params])
             ret_type = "int" if func.name == "main" else "void*"

@@ -1,0 +1,8 @@
+// examples/lua_scripting.ibx
+use lua.engine as lua
+
+fun main() = {
+  print("Ibex calling Lua...")
+  lua.run("print('Hello from Lua script!')")
+  print("Lua script execution finished.")
+}

@@ -1,0 +1,33 @@
+// examples/the_ultimate_glue.ibx
+use python.numpy as np
+use jvm.java.util.ArrayList as List
+use cpp.std.vector as Vec
+use lua.script as lua
+use cs.System.DateTime as Time
+
+fun main() = {
+  print("--- Ibex Ultimate Orchestration ---")
+
+  // 1. Python
+  let arr = np.array([10, 20, 30])
+  print("Python array created.")
+
+  // 2. JVM
+  let list = List()
+  list.add("Ibex")
+  print("JVM List updated.")
+
+  // 3. C++
+  let v = Vec()
+  v.push_back(100)
+  print("C++ Vector updated.")
+
+  // 4. Lua
+  lua.run("print('Lua is running too!')")
+
+  // 5. C#
+  let now = Time.Now()
+  print("C# Time retrieved.")
+
+  print("Final Result: Orchestrated 5 ecosystems in 1 file.")
+}

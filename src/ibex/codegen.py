@@ -9,7 +9,7 @@ class CBackend:
         self.output.append('#include "runtime/runtime.h"')
         self.output.append("")
 
-        # Declarations
+        # Forward Declarations
         for func in self.ir.functions:
             params = ", ".join([f"void* {p[0]}" for p in func.params])
             ret_type = "int" if func.name == "main" else "void*"
@@ -26,7 +26,6 @@ class CBackend:
         ret_type = "int" if func.name == "main" else "void*"
         self.output.append(f"{ret_type} {func.name}({params}) {{")
 
-        # Declare all registers and variables used in the function to avoid goto issues
         symbols = set()
         for instrs in func.blocks.values():
             for instr in instrs:
@@ -73,9 +72,6 @@ class CBackend:
 
         elif instr.op == IROp.CALL:
             callee = instr.args[0]
-            if isinstance(callee, str) and callee.startswith("cpp."):
-                callee = callee[4:].replace(".", "::")
-
             args = ", ".join(map(str, instr.args[1:]))
             if callee == "ibex_print_str":
                  self.output.append(f"    ibex_print_str((IbexString*){instr.args[1]});")
@@ -91,7 +87,6 @@ class CBackend:
         elif instr.op == IROp.FFICALL:
             module = instr.args[0]
             func_name = instr.args[1]
-            # Convert args to C literals if not registers
             c_args = []
             for a in instr.args[2:]:
                 if isinstance(a, str) and a.startswith("v"): c_args.append(a)
@@ -116,3 +111,9 @@ class CBackend:
 
         elif instr.op == IROp.JMP:
             self.output.append(f"    goto {instr.args[0]};")
+
+        elif instr.op == IROp.RETAIN:
+            self.output.append(f"    ibex_retain({instr.args[0]});")
+
+        elif instr.op == IROp.RELEASE:
+            self.output.append(f"    ibex_release({instr.args[0]});")
