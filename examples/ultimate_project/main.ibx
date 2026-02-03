@@ -1,0 +1,26 @@
+use utils.math as m
+use python.os as pyos
+use jvm.java.lang.System as JSystem
+
+fun main() = {
+  print("--- Ultimate Polyglot Project ---")
+
+  let val = 16
+  let sq = m.square(val)
+  let root = m.sqrt(sq)
+
+  print("Ibex Utils: square(16) = 256")
+
+  // Call Python
+  let cwd = pyos.getcwd()
+  print("Python CWD retrieved.")
+
+  // Call JVM
+  JSystem.gc()
+  print("JVM GC triggered.")
+
+  match val {
+    | 16 -> print("Value is exactly 16")
+    | _ -> print("Value is something else")
+  }
+}

@@ -1,21 +1,30 @@
-// examples/polyglot_power.ibx
 use python.numpy as np
-use jvm.java.util.HashMap as Map
-use cpp.std.string as cpp_str
+use jvm.java.lang.System as JSystem
+use cpp.math as cpp_math
 
 fun main() = {
-  // 1. Python for computation
-  let arr = np.array([1, 2, 3])
-  print("Python: Created array")
+    print("--- Ibex Polyglot Power Demo ---")
 
-  // 2. JVM for data organization
-  let map = Map()
-  map.put("key", "value")
-  print("JVM: Stored data in HashMap")
+    // Python interaction
+    let arr = np.array([10, 20, 30])
+    print("Python array created via NumPy")
 
-  // 3. C++ for string processing
-  let s = cpp_str("Ibex Polyglot")
-  print("C++: Created string")
+    // JVM interaction
+    print("JVM Version: " + JSystem.getProperty("java.version"))
 
-  print("Orchestration Success: Python + JVM + C++ in one Ibex file.")
+    // C++ interaction
+    let res = cpp_math.sqrt(144)
+    print("C++ sqrt(144) = " + res)
+
+    // Algebraic Effect Demo (Conceptual syntax)
+    handle {
+        do log("Processing polyglot data...")
+        let x = 100
+        print("Done processing")
+    } match {
+        | log(msg) -> {
+            print("[LOG]: " + msg)
+            resume()
+        }
+    }
 }

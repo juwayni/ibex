@@ -1,5 +1,6 @@
 from enum import Enum, auto
 from .ast import *
+from .tokens import TokenType
 
 class TypeKind(Enum):
     PRIMITIVE = auto()
@@ -13,15 +14,17 @@ class TypeKind(Enum):
     NULLABLE = auto()
     ANY = auto()
     VOID = auto()
+    MODULE = auto()
 
 class IbexType:
-    def __init__(self, kind, name, fields=None, params=None, ret_type=None, inner=None):
+    def __init__(self, kind, name, fields=None, params=None, ret_type=None, inner=None, scope=None):
         self.kind = kind
         self.name = name
         self.fields = fields or {}
         self.params = params or []
         self.ret_type = ret_type
         self.inner = inner
+        self.scope = scope # For modules
 
     def __eq__(self, other):
         if not isinstance(other, IbexType): return False
@@ -29,7 +32,7 @@ class IbexType:
         return self.kind == other.kind and self.name == other.name
 
     def __repr__(self):
-        return self.name
+        return f"{self.kind.name}:{self.name}"
 
 class Primitives:
     I32 = IbexType(TypeKind.PRIMITIVE, "i32")
@@ -41,9 +44,10 @@ class Primitives:
     ANY = IbexType(TypeKind.ANY, "any")
 
 class Scope:
-    def __init__(self, parent=None):
+    def __init__(self, parent=None, name=None):
         self.symbols = {} # name -> (type, state)
         self.parent = parent
+        self.name = name
 
     def define(self, name, type_info, state="owned"):
         self.symbols[name] = (type_info, state)
@@ -55,73 +59,79 @@ class Scope:
             return self.parent.resolve(name)
         return None
 
-class SemanticAnalyzer:
-    def __init__(self, diagnostics):
+class Semantics:
+    def __init__(self, program, diagnostics=None):
+        self.program = program
         self.diagnostics = diagnostics
-        self.globals = Scope()
+        self.globals = Scope(name="global")
         self.current_scope = self.globals
         self.define_builtins()
 
     def define_builtins(self):
         self.globals.define("print", IbexType(TypeKind.FUNCTION, "print", params=[Primitives.ANY], ret_type=Primitives.VOID))
 
-    def analyze(self, program):
-        for stmt in program.statements:
-            self.collect_definitions(stmt)
+    def analyze(self):
+        self.collect_definitions(self.program.statements, self.globals)
+        self.visit(self.program.statements)
 
-        for stmt in program.statements:
-            self.visit(stmt)
-
-    def collect_definitions(self, node):
-        if isinstance(node, funDecl):
-            params = [Primitives.ANY for _ in node.params]
-            self.globals.define(node.name, IbexType(TypeKind.FUNCTION, node.name, params=params, ret_type=Primitives.ANY))
-        elif isinstance(node, typeDecl):
-            self.globals.define(node.name, IbexType(TypeKind.STRUCT, node.name))
-        elif isinstance(node, useStmt):
-            name = node.alias or node.path.split(".")[-1]
-            kind = TypeKind.FOREIGN
-            if node.path.startswith("jvm"): kind = TypeKind.FOREIGN
-            elif node.path.startswith("cpp"): kind = TypeKind.FOREIGN
-            self.globals.define(name, IbexType(kind, name))
+    def collect_definitions(self, statements, scope):
+        for node in statements:
+            if isinstance(node, funDecl):
+                params = [Primitives.ANY for _ in node.params]
+                scope.define(node.name, IbexType(TypeKind.FUNCTION, node.name, params=params, ret_type=Primitives.ANY))
+            elif isinstance(node, typeDecl):
+                kind = TypeKind.STRUCT
+                scope.define(node.name, IbexType(kind, node.name))
+            elif isinstance(node, useStmt):
+                name = node.alias or node.path.split(".")[-1]
+                kind = TypeKind.FOREIGN
+                scope.define(name, IbexType(kind, name))
+            elif isinstance(node, modDecl):
+                mod_scope = Scope(parent=scope, name=node.name)
+                scope.define(node.name, IbexType(TypeKind.MODULE, node.name, scope=mod_scope))
+                self.collect_definitions(node.body, mod_scope)
 
     def visit(self, node):
-        if isinstance(node, funDecl):
+        if isinstance(node, list):
+            for stmt in node: self.visit(stmt)
+        elif isinstance(node, funDecl):
             self.visit_function(node)
         elif isinstance(node, letStmt):
             init_type = self.visit_expr(node.initializer)
             self.current_scope.define(node.name, init_type)
+        elif isinstance(node, modDecl):
+            old_scope = self.current_scope
+            mod_info = self.current_scope.resolve(node.name)
+            if mod_info:
+                self.current_scope = mod_info[0].scope
+                self.visit(node.body)
+                self.current_scope = old_scope
         elif isinstance(node, ifStmt):
             self.visit_expr(node.condition)
-            self.visit_block(node.then_branch)
-            if node.else_branch: self.visit_block(node.else_branch)
+            self.visit(node.then_branch)
+            if node.else_branch: self.visit(node.else_branch)
         elif isinstance(node, loopStmt):
             if node.iterator:
+                old_scope = self.current_scope
                 self.current_scope = Scope(self.current_scope)
                 self.current_scope.define(node.iterator, Primitives.ANY)
                 self.visit_expr(node.iterable)
-            self.visit_block(node.body)
-            if node.iterator:
-                self.current_scope = self.current_scope.parent
+                self.visit(node.body)
+                self.current_scope = old_scope
+            else:
+                self.visit(node.body)
         elif isinstance(node, returnStmt):
             if node.value: self.visit_expr(node.value)
-        elif isinstance(node, (Expression, list)):
-            if isinstance(node, list):
-                for s in node: self.visit(s)
-            else:
-                self.visit_expr(node)
+        elif isinstance(node, Expression):
+            self.visit_expr(node)
 
     def visit_function(self, node):
+        old_scope = self.current_scope
         self.current_scope = Scope(self.current_scope)
         for p_name, p_type, is_var in node.params:
             self.current_scope.define(p_name, Primitives.ANY)
-        self.visit_block(node.body)
-        self.current_scope = self.current_scope.parent
-
-    def visit_block(self, block):
-        if not block: return
-        for stmt in block:
-            self.visit(stmt)
+        self.visit(node.body)
+        self.current_scope = old_scope
 
     def visit_expr(self, node):
         if isinstance(node, literal):
@@ -133,17 +143,24 @@ class SemanticAnalyzer:
 
         if isinstance(node, identifier):
             res = self.current_scope.resolve(node.name)
-            if not res:
-                # self.diagnostics.error(f"Undefined identifier: {node.name}", 0, 0) # Needs AST line info
-                return Primitives.ANY
+            if not res: return Primitives.ANY
             return res[0]
 
         if isinstance(node, binaryExpr):
             left = self.visit_expr(node.left)
+            if node.operator.type == TokenType.DOT:
+                # Member access
+                if left.kind == TypeKind.MODULE:
+                    res = left.scope.resolve(node.right.name)
+                    if res: return res[0]
+                return Primitives.ANY
+
             right = self.visit_expr(node.right)
             return left
 
         if isinstance(node, callExpr):
+            self.visit_expr(node.callee)
+            for arg in node.args: self.visit_expr(arg)
             return Primitives.ANY
 
         return Primitives.ANY

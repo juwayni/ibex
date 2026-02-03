@@ -19,8 +19,8 @@ class Diagnostic:
                 return f"{prefix}\n{error_line}\n{indicator}"
         return prefix
 
-class DiagnosticsEngine:
-    def __init__(self, file_path, source):
+class Diagnostics:
+    def __init__(self, file_path="<unknown>", source=""):
         self.file_path = file_path
         self.source = source
         self.errors = []
@@ -36,3 +36,7 @@ class DiagnosticsEngine:
 
     def has_errors(self):
         return len(self.errors) > 0
+
+    def dump(self):
+        for err in self.errors:
+            print(err, file=sys.stderr)

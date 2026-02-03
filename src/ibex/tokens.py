@@ -1,7 +1,7 @@
 import enum
 
 class TokenType(enum.Enum):
-    # Keywords (24 Core)
+    # Keywords
     LET = "let"
     VAR = "var"
     FUN = "fun"
@@ -13,6 +13,8 @@ class TokenType(enum.Enum):
     MATCH = "match"
     LOOP = "loop"
     RETURN = "return"
+    BREAK = "break"
+    CONTINUE = "continue"
     OWN = "own"
     BORROW = "borrow"
     SHARE = "share"
@@ -20,6 +22,7 @@ class TokenType(enum.Enum):
     EFFECT = "effect"
     DO = "do"
     HANDLE = "handle"
+    RESUME = "resume"
     TRY = "try"
     PANIC = "panic"
     TARGET = "target"
@@ -79,4 +82,4 @@ class Token:
     def __repr__(self):
         return f"Token({self.type}, {repr(self.value)}, {self.line}:{self.column})"
 
-KEYWORDS = {t.value: t for t in TokenType if t.name not in ["IDENTIFIER", "NUMBER", "STRING", "EOF", "LPAREN", "RPAREN", "LBRACE", "RBRACE", "LBRACKET", "RBRACKET", "COMMA", "DOT", "COLON", "ARROW", "PLUS", "MINUS", "STAR", "SLASH", "EQ", "EQEQ", "NEQ", "LT", "LTE", "GT", "GTE", "PIPE", "DOTDOT"]}
+KEYWORDS = {t.value: t for t in TokenType if t.value and t.value[0].isalpha()}

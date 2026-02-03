@@ -1,21 +1,22 @@
-effect Async {
-    fun await(promise_id: i32) -> str
+effect Console {
+    fun log(msg: str)
 }
 
-fun fetch_data() -> str = {
-    print("Requesting data...")
-    let data = do {
-        print("Awaiting...")
-        "Simulated Data"
-    }
-    data
+fun business_logic() effect Console = {
+    do log("Starting calculation")
+    let result = 42
+    do log("Calculation finished")
+    return result
 }
 
 fun main() = {
     handle {
-        let result = fetch_data()
-        print("Got result: " + result)
+        let val = business_logic()
+        print("Result was: " + val)
     } match {
-        | await(id) -> "Simulated Data"
+        | log(msg) -> {
+            print("EFFECT_HANDLER: " + msg)
+            resume()
+        }
     }
 }

@@ -1,0 +1,9 @@
+use cpp.math as cpp_math
+
+fun square(x: i32) -> i32 = {
+  x * x
+}
+
+fun sqrt(x: i32) -> any = {
+  cpp_math.sqrt(x)
+}

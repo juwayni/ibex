@@ -17,6 +17,51 @@ class Parser:
                 self.synchronize()
         return Program(statements)
 
+    def is_at_end(self):
+        return self.peek().type == TokenType.EOF
+
+    def peek(self):
+        return self.tokens[self.current]
+
+    def peek_next(self):
+        if self.current + 1 >= len(self.tokens): return self.tokens[-1]
+        return self.tokens[self.current + 1]
+
+    def previous(self):
+        return self.tokens[self.current - 1]
+
+    def advance(self):
+        if not self.is_at_end(): self.current += 1
+        return self.previous()
+
+    def check(self, type):
+        if self.is_at_end(): return False
+        return self.peek().type == type
+
+    def match(self, *types):
+        for type in types:
+            if self.check(type):
+                self.advance()
+                return True
+        return False
+
+    def consume(self, type, message):
+        if self.check(type): return self.advance()
+        self.error_at_current(message)
+        raise Exception(message)
+
+    def error_at_current(self, message):
+        token = self.peek()
+        self.diagnostics.error(message, token.line, token.column)
+
+    def synchronize(self):
+        self.advance()
+        while not self.is_at_end():
+            if self.previous().type == TokenType.EOF: return
+            if self.peek().type in [TokenType.FUN, TokenType.LET, TokenType.VAR, TokenType.IF, TokenType.LOOP, TokenType.TYPE, TokenType.USE, TokenType.PIPE, TokenType.RBRACE]:
+                return
+            self.advance()
+
     def declaration(self):
         if self.check(TokenType.RBRACE): return None
         if self.match(TokenType.FUN): return self.fun_declaration()
@@ -28,18 +73,11 @@ class Parser:
         return self.statement()
 
     def target_declaration(self):
-        targets = []
-        while True:
-            targets.append(self.consume(TokenType.IDENTIFIER, "Expect target name.").value)
-            if not self.match(TokenType.PIPE): break
-
-        # Optional block
-        body = None
+        while not self.check(TokenType.LBRACE) and not self.check(TokenType.FUN) and not self.is_at_end():
+            self.advance()
         if self.match(TokenType.LBRACE):
-            body = self.block()
-
-        # Conceptually Ibex would switch backend here
-        return None # For prototype, target hints are ignored
+            self.block()
+        return None
 
     def fun_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect function name.").value
@@ -82,9 +120,7 @@ class Parser:
             self.consume(TokenType.GT, "Expect '>' after generics.")
 
         if self.match(TokenType.EQ):
-            if self.check(TokenType.LBRACE):
-                pass
-            else:
+            if not self.check(TokenType.LBRACE):
                 variants = []
                 while True:
                     self.match(TokenType.PIPE)
@@ -106,6 +142,7 @@ class Parser:
                 self.consume(TokenType.COLON, "Expect ':' after field name.")
                 f_type = self.type_expr()
                 fields.append((f_name, f_type))
+                if not self.match(TokenType.COMMA): pass
             self.consume(TokenType.RBRACE, "Expect '}' after type fields.")
             return typeDecl(name, fields=fields, generics=generics)
 
@@ -133,13 +170,14 @@ class Parser:
 
     def mod_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect module name.").value
-        self.consume(TokenType.LBRACE, "Expect '{' after module name.")
-        body = []
-        while not self.check(TokenType.RBRACE) and not self.is_at_end():
-            decl = self.declaration()
-            if decl: body.append(decl)
-        self.consume(TokenType.RBRACE, "Expect '}' after module body.")
-        return modDecl(name, body)
+        if self.match(TokenType.LBRACE):
+            body = []
+            while not self.check(TokenType.RBRACE) and not self.is_at_end():
+                decl = self.declaration()
+                if decl: body.append(decl)
+            self.consume(TokenType.RBRACE, "Expect '}' after module body.")
+            return modDecl(name, body)
+        return modDecl(name, [])
 
     def effect_declaration(self):
         name = self.consume(TokenType.IDENTIFIER, "Expect effect name.").value
@@ -149,7 +187,8 @@ class Parser:
                 self.consume(TokenType.FUN, "Expect 'fun' for effect operation.")
                 op_name = self.consume(TokenType.IDENTIFIER, "Expect operation name.").value
                 self.consume(TokenType.LPAREN, "Expect '(' after operation name.")
-                while not self.match(TokenType.RPAREN): self.advance()
+                while not self.is_at_end() and not self.check(TokenType.RPAREN): self.advance()
+                self.consume(TokenType.RPAREN, "Expect ')'.")
                 if self.match(TokenType.ARROW): self.type_expr()
                 operations.append(op_name)
             self.consume(TokenType.RBRACE, "Expect '}' after effect declaration.")
@@ -175,6 +214,8 @@ class Parser:
         if self.match(TokenType.IF): return self.if_statement()
         if self.match(TokenType.LOOP): return self.loop_statement()
         if self.match(TokenType.RETURN): return self.return_statement()
+        if self.match(TokenType.BREAK): return breakStmt()
+        if self.match(TokenType.CONTINUE): return continueStmt()
         if self.match(TokenType.LBRACE): return self.block()
         return self.expression_statement()
 
@@ -214,15 +255,19 @@ class Parser:
 
     def return_statement(self):
         value = None
-        if not self.check(TokenType.RBRACE) and not self.is_at_end():
+        if not self.check(TokenType.RBRACE) and not self.is_at_end() and not self.check(TokenType.PIPE):
             value = self.expression()
         return returnStmt(value)
 
     def block(self):
         statements = []
         while not self.check(TokenType.RBRACE) and not self.is_at_end():
+            start_pos = self.current
             decl = self.declaration()
-            if decl: statements.append(decl)
+            if decl:
+                statements.append(decl)
+            elif self.current == start_pos:
+                self.advance()
         self.consume(TokenType.RBRACE, "Expect '}' after block.")
         return statements
 
@@ -310,7 +355,10 @@ class Parser:
             return self.finish_struct_init(None)
 
         if self.match(TokenType.DO):
-            is_parallel = self.match(TokenType.IDENTIFIER) and self.previous().value == "parallel"
+            is_parallel = False
+            if self.check(TokenType.IDENTIFIER) and self.peek().value == "parallel":
+                 self.advance()
+                 is_parallel = True
             body = self.statement()
             if not isinstance(body, list): body = [body]
             return doExpr(body, is_parallel=is_parallel)
@@ -321,16 +369,30 @@ class Parser:
             self.consume(TokenType.MATCH, "Expect 'match' after handle body.")
             self.consume(TokenType.LBRACE, "Expect '{' after match.")
             handlers = []
-            while not self.check(TokenType.RBRACE):
+            while not self.check(TokenType.RBRACE) and not self.is_at_end():
                 self.match(TokenType.PIPE)
                 op_name = self.consume(TokenType.IDENTIFIER, "Expect op name.").value
                 self.consume(TokenType.LPAREN, "Expect '(' after op.")
-                while not self.match(TokenType.RPAREN): self.advance()
+                arg_names = []
+                while not self.is_at_end() and not self.check(TokenType.RPAREN):
+                    arg_names.append(self.consume(TokenType.IDENTIFIER, "Expect arg name.").value)
+                    if not self.match(TokenType.COMMA): break
+                self.consume(TokenType.RPAREN, "Expect ')'.")
                 self.consume(TokenType.ARROW, "Expect '->' after handler.")
                 h_body = self.statement()
-                handlers.append((op_name, h_body))
+                handlers.append((op_name, arg_names, h_body))
             self.consume(TokenType.RBRACE, "Expect '}' after handlers.")
             return handleExpr(body, handlers)
+
+        if self.match(TokenType.RESUME):
+            self.consume(TokenType.LPAREN, "Expect '(' after resume.")
+            args = []
+            if not self.check(TokenType.RPAREN):
+                while True:
+                    args.append(self.expression())
+                    if not self.match(TokenType.COMMA): break
+            self.consume(TokenType.RPAREN, "Expect ')'.")
+            return callExpr(identifier("resume"), args)
 
         if self.match(TokenType.IDENTIFIER):
             expr = identifier(self.previous().value)
@@ -341,7 +403,10 @@ class Parser:
                     expr = binaryExpr(expr, dot_token, identifier(name))
                 elif self.match(TokenType.LPAREN):
                     expr = self.finish_call(expr)
-                elif self.match(TokenType.LBRACE):
+                elif self.check(TokenType.LBRACE):
+                    if self.peek_next().type == TokenType.PIPE:
+                         break
+                    self.advance() # Consume {
                     expr = self.finish_struct_init(expr)
                 else:
                     break
@@ -364,7 +429,6 @@ class Parser:
         if self.match(TokenType.TRY):
             return tryExpr(self.expression())
 
-        self.error_at_current("Expect expression.")
         return None
 
     def match_expression(self):
@@ -384,6 +448,7 @@ class Parser:
         pairs = {}
         if not self.check(TokenType.RBRACE):
             while True:
+                if self.check(TokenType.PIPE): break
                 key = self.expression()
                 if self.match(TokenType.COLON):
                     val = self.expression()
@@ -400,48 +465,3 @@ class Parser:
                 if not self.match(TokenType.COMMA): break
         self.consume(TokenType.RPAREN, "Expect ')' after arguments.")
         return callExpr(callee, args)
-
-    def match(self, *types):
-        for type in types:
-            if self.check(type):
-                self.advance()
-                return True
-        return False
-
-    def check(self, type):
-        if self.is_at_end(): return False
-        return self.peek().type == type
-
-    def advance(self):
-        if not self.is_at_end(): self.current += 1
-        return self.previous()
-
-    def is_at_end(self):
-        return self.peek().type == TokenType.EOF
-
-    def peek(self):
-        return self.tokens[self.current]
-
-    def peek_next(self):
-        if self.current + 1 >= len(self.tokens): return self.tokens[-1]
-        return self.tokens[self.current + 1]
-
-    def previous(self):
-        return self.tokens[self.current - 1]
-
-    def consume(self, type, message):
-        if self.check(type): return self.advance()
-        self.error_at_current(message)
-        raise Exception(message)
-
-    def error_at_current(self, message):
-        token = self.peek()
-        self.diagnostics.error(message, token.line, token.column)
-
-    def synchronize(self):
-        self.advance()
-        while not self.is_at_end():
-            if self.previous().type == TokenType.EOF: return
-            if self.peek().type in [TokenType.FUN, TokenType.LET, TokenType.VAR, TokenType.IF, TokenType.LOOP, TokenType.TYPE, TokenType.USE]:
-                return
-            self.advance()

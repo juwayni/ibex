@@ -1,15 +1,25 @@
-# Ibex
+# Ibex: The Universal Host Language (UHL)
 
-Ibex is a Universal Host Language (UHL) designed for orchestrating, composing, and safely interoperating with all major programming ecosystems without manual bindings.
+Ibex is a programming language designed to orchestrate and safely interoperate with all major programming ecosystems without manual bindings.
 
-## Core Vision
+## Core Documentation
+- [MANIFESTO.md](MANIFESTO.md): The philosophy behind Ibex.
+- [SPECIFICATION.md](SPECIFICATION.md): Language grammar and ecosystem identifiers.
+- [DESIGN_DOC.md](DESIGN_DOC.md): Ultimate design overview.
+- [COMPILATION.md](COMPILATION.md): Understanding what Ibex compiles to.
+- [USE_CASES.md](USE_CASES.md): Real-world applications of Ibex.
+- [ARCHITECTURE.md](ARCHITECTURE.md): Compiler design.
 
-To provide a high-level, productive meta-language that coordinates computation across different language runtimes (C, Rust, Python, JS, etc.) with zero-effort FFI.
+## Features
+- **Zero-Binding FFI**: Direct access to Python, C++, JVM, C#, R, Lua, Dart, C, and Rust.
+- **Multi-Target**: Lowers to C, C++, and WASM.
+- **Deterministic Memory**: Production-grade ARC.
+- **Algebraic Effects**: Unified concurrency model.
 
-## Project Structure
-
-- `MANIFESTO.md`: Core philosophy and goals.
-- `SPECIFICATION.md`: Language grammar and semantics.
-- `ARCHITECTURE.md`: Compiler design.
-- `src/ibex/`: Compiler implementation.
-- `examples/`: Example Ibex programs.
+## Quick Start
+```bash
+# Add src to your PYTHONPATH
+export PYTHONPATH=$PYTHONPATH:$(pwd)/src
+# Run an example
+python3 src/ibxc.py run examples/hello.ibx
+```

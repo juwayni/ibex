@@ -1,0 +1,22 @@
+effect IO {
+    fun log(msg: str)
+}
+
+fun do_work() = {
+    do log("Starting...")
+    do log("Midpoint...")
+    do log("Ending...")
+    return 100
+}
+
+fun main() = {
+    let result = handle {
+        do_work()
+    } match {
+        | log(m) -> {
+            print("LOG_EFFECT: " + m)
+            resume()
+        }
+    }
+    print("Final result: " + result)
+}
